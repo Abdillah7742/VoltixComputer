@@ -69,10 +69,18 @@ window.RC = {
   },
   imageUrl: function(key) {
     var base = window.VOLTIX_BASE || '';
+    var map = window.VOLTIX_PHOTOS || {};
+    if (map[key]) {
+      return map[key].indexOf('http') === 0 ? map[key] : base + map[key];
+    }
     return base + 'images/products/' + key + '.svg';
   },
   categoryImageUrl: function(id) {
     var base = window.VOLTIX_BASE || '';
+    var map = window.VOLTIX_CAT_PHOTOS || {};
+    if (map[id]) {
+      return map[id].indexOf('http') === 0 ? map[id] : base + map[id];
+    }
     return base + 'images/cat-' + id + '.svg';
   }
 };

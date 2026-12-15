@@ -16,12 +16,17 @@
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
   }
 
-  /* ---------- Toast ---------- */
-  function showToast(message) {
+  /* ---------- Toast (Rich Floating Popup) ---------- */
+  function showToast(message, opts) {
+    if (window.VoltixPopup && window.VoltixPopup.show) {
+      var cfg = typeof message === 'object' ? message : Object.assign({ title: 'VoltixComputer', message: message, type: 'info' }, opts || {});
+      window.VoltixPopup.show(cfg);
+      return;
+    }
     var toastEl = document.getElementById('vcToast');
     var bodyEl = document.getElementById('vcToastBody');
     if (toastEl && bodyEl && window.bootstrap) {
-      bodyEl.textContent = message;
+      bodyEl.textContent = typeof message === 'string' ? message : (message.message || '');
       bootstrap.Toast.getOrCreateInstance(toastEl, { delay: 2500 }).show();
     }
   }
@@ -89,7 +94,14 @@
       var ex = cart.find(function (i) { return i.id === id; });
       if (ex) ex.qty += qty; else cart.push({ id: id, qty: qty });
       saveCart();
-      showToast('Produk ditambahkan ke keranjang');
+      var added = RC.getProductById(id);
+      showToast({
+        title: 'Ditambahkan ke Keranjang',
+        message: (added ? added.name : 'Produk') + ' berhasil masuk keranjang.',
+        type: 'cart',
+        actionLabel: 'Checkout Sekarang',
+        onAction: function () { if (window.VoltixShop) window.VoltixShop.openCheckout(); }
+      });
       openCart();
     },
     remove: function (id) { cart = cart.filter(function (i) { return i.id !== id; }); saveCart(); },
@@ -117,8 +129,8 @@
   }
   function toggleWish(id) {
     var idx = wish.indexOf(id);
-    if (idx > -1) { wish.splice(idx, 1); showToast('Dihapus dari wishlist'); }
-    else { wish.push(id); showToast('Ditambahkan ke wishlist'); }
+    if (idx > -1) { wish.splice(idx, 1); showToast({ title: 'Wishlist', message: 'Produk dihapus dari wishlist.', type: 'warning' }); }
+    else { wish.push(id); showToast({ title: 'Disimpan ke Wishlist', message: 'Produk ditambahkan ke daftar wishlist Anda.', type: 'success' }); }
     writeJson(WISH_KEY, wish);
     syncWish();
   }
@@ -297,7 +309,7 @@
         var input = form.querySelector('input[type="email"]');
         if (!input || !input.value.trim()) return;
         input.value = '';
-        showToast('Terima kasih telah berlangganan VoltixComputer+!');
+        showToast({ title: 'Berhasil Berlangganan!', message: 'Terima kasih telah bergabung di VoltixComputer+. Gunakan voucher VOLTIX10 saat checkout!', type: 'success' });
       });
     });
     var cf = document.getElementById('contactForm');
@@ -309,7 +321,18 @@
         if (msg) msg.innerHTML = '<div class="alert alert-danger mt-3 mb-0">Mohon lengkapi semua field yang wajib diisi.</div>';
         return;
       }
-      if (msg) msg.innerHTML = '<div class="alert alert-success mt-3 mb-0">Terima kasih, <strong>' + esc(n.value.trim()) + '</strong>! Pesan Anda telah kami terima. Tim VoltixComputer akan menghubungi Anda dalam 1x24 jam.</div>';
+      var subj = cf.querySelector('[name="subject"]');
+      if (window.VoltixShop && window.VoltixShop.addContactMessage) {
+        window.VoltixShop.addContactMessage(n.value.trim(), em.value.trim(), subj ? subj.value.trim() : '', m.value.trim());
+      }
+      showToast({
+        title: 'Pesan Terkirim!',
+        message: 'Pesan Anda tersimpan di Kotak Pesan. CS VoltixComputer akan segera membalas.',
+        type: 'success',
+        actionLabel: 'Lihat Pesan',
+        onAction: function () { if (window.VoltixShop) window.VoltixShop.openInbox('messages'); }
+      });
+      if (msg) msg.innerHTML = '<div class="alert alert-success mt-3 mb-0">Terima kasih, <strong>' + esc(n.value.trim()) + '</strong>! Pesan Anda telah tersimpan di Kotak Pesan.</div>';
       cf.reset();
     });
   }
@@ -381,7 +404,13 @@
 
     var checkout = document.getElementById('cartCheckout');
     if (checkout) checkout.addEventListener('click', function () {
-      showToast(cart.length === 0 ? 'Keranjang masih kosong' : 'Checkout demo: hubungi WhatsApp VoltixComputer untuk pemesanan');
+      if (cart.length === 0) {
+        showToast({ title: 'Keranjang Kosong', message: 'Tambahkan produk terlebih dahulu sebelum checkout.', type: 'warning' });
+        return;
+      }
+      if (window.VoltixShop && window.VoltixShop.openCheckout) {
+        window.VoltixShop.openCheckout();
+      }
     });
 
     initSearch();

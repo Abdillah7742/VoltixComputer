@@ -1,0 +1,50 @@
+{
+ "laptop-rog-strix": {
+  "file": "File:ASUS ROG Strix G15 (G513QY-HQ012T)-top keyboard WASD PNr°0888.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:ASUS_ROG_Strix_G15_(G513QY-HQ012T)-top_keyboard_WASD_PNr%C2%B00888.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "D-Kuru"
+ },
+ "laptop-legion": {
+  "file": "File:Lenovo Legion Y520 (1).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Lenovo_Legion_Y520_(1).jpg",
+  "license": "CC BY-SA 2.0",
+  "artist": "TAKA@P.P.R.S"
+ },
+ "laptop-nitro": {
+  "file": "File:Acer Nitro 2026-08-15 gaming laptop.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Acer_Nitro_2026-08-15_gaming_laptop.jpg",
+  "license": "CC BY 4.0",
+  "artist": "P1898"
+ },
+ "laptop-vivobook": {
+  "file": "File:Asus vivobook S15 i9.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Asus_vivobook_S15_i9.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "Gannu03"
+ },
+ "cpu-intel-i7": {
+  "file": "File:2023 Intel Core i7 12700KF (5).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:2023_Intel_Core_i7_12700KF_(5).jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "Jacek Halicki"
+ },
+ "cpu-ryzen-5": {
+  "file": "File:AMD AM5 Socket.png",
+  "page": "https://commons.wikimedia.org/wiki/File:AMD_AM5_Socket.png",
+  "license": "CC BY-SA 4.0",
+  "artist": "CristoCalis"
+ },
+ "monitor-lg-ultragear": {
+  "file": "File:Gaming computers (1).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Gaming_computers_(1).jpg",
+  "license": "CC BY 2.0",
+  "artist": "Notdjey"
+ },
+ "psu-corsair-rm850e": {
+  "file": "File:Corsair CX430.JPG",
+  "page": "https://commons.wikimedia.org/wiki/File:Corsair_CX430.JPG",
+  "license": "CC BY 3.0",
+  "artist": "Santeri Viinamäki"
+ }
+}
