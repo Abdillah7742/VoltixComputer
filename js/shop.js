@@ -1,6 +1,4 @@
-/* VoltixComputer - Client-Side E-Commerce Simulation (GitHub Pages Ready)
-   Features: Rich Popups, Multi-Step Checkout & Payment, Package Tracking Map, Order History, Inbox & Live Chat CS
-*/
+/* VoltixComputer - Storefront Commerce, Orders, Tracking, Inbox & Floating Live Chat CS */
 (function () {
   'use strict';
 
@@ -34,6 +32,7 @@
     { title: 'Paket Diterima', loc: 'Alamat Penerima', desc: 'Paket telah diterima dengan baik. Terima kasih!' }
   ];
 
+  function baseUrl() { return window.VOLTIX_BASE || ''; }
   function readJson(k, fallback) {
     try { var v = JSON.parse(localStorage.getItem(k)); return v !== null ? v : fallback; } catch (e) { return fallback; }
   }
@@ -45,7 +44,7 @@
       d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
   }
 
-  /* ==================== 1. RICH POPUP NOTIFICATIONS ==================== */
+  /* ==================== 1. RICH POPUP NOTIFICATIONS (ANTI-SPAM) ==================== */
   function ensureToastStack() {
     var stack = document.getElementById('vcToastStack');
     if (!stack) {
@@ -73,7 +72,6 @@
     var msgText = opts.message || '';
     var key = type + '|' + titleText + '|' + msgText;
 
-    // Anti-spam 1: deduplicate identical active popup (reset timer & bump counter)
     var existing = stack.querySelector('.vc-rich-toast[data-key="' + key.replace(/"/g, '\\"') + '"]:not(.closing)');
     if (existing) {
       var hits = (parseInt(existing.getAttribute('data-hits') || '1', 10) || 1) + 1;
@@ -87,7 +85,6 @@
       return;
     }
 
-    // Anti-spam 2: limit max visible popups so they never stack infinitely
     var activeToasts = Array.from(stack.querySelectorAll('.vc-rich-toast:not(.closing)'));
     while (activeToasts.length >= MAX_TOASTS) {
       var oldest = activeToasts.shift();
@@ -130,7 +127,7 @@
 
   window.VoltixPopup = { show: showPopup };
 
-  /* ==================== 2. SEED DEMO DATA ==================== */
+  /* ==================== 2. ORDERS & MESSAGES STORAGE ==================== */
   function getOrders() {
     var list = readJson(ORDERS_KEY, null);
     if (!list || !list.length) {
@@ -138,7 +135,7 @@
         id: 'VC-2026-8841',
         resi: 'JNE00884192ID',
         date: '14 Des 2026, 10:15 WIB',
-        customer: { name: 'Pelanggan Demo', phone: '0812-3456-7890', city: 'Bandung, Jawa Barat', address: 'Jl. Dago No. 45, Coblong, Bandung' },
+        customer: { name: 'Andi Pratama', phone: '0812-3456-7890', city: 'Bandung, Jawa Barat', address: 'Jl. Dago No. 45, Coblong, Bandung' },
         courier: COURIERS[0],
         payment: PAYMENTS[0],
         items: [{ id: 'p001', name: 'ASUS ROG Strix G16', qty: 1, price: 26599000 }],
@@ -164,8 +161,8 @@
     var list = readJson(MSG_KEY, null);
     if (!list) {
       list = [
-        { id: 'm1', unread: true, type: 'promo', title: 'Selamat Datang di VoltixComputer!', body: 'Gunakan kode voucher VOLTIX10 (diskon 10%) atau HEMAT50 saat simulasi checkout.', time: 'Hari ini' },
-        { id: 'm2', unread: true, type: 'order', title: 'Paket VC-2026-8841 Dalam Perjalanan', body: 'Paket Anda (Resi JNE00884192ID) sedang transit menuju Bandung. Klik Lacak Pesanan untuk melihat lokasi terbaru.', time: 'Hari ini', orderId: 'VC-2026-8841' }
+        { id: 'm1', unread: true, type: 'promo', title: 'Selamat Datang di VoltixComputer!', body: 'Gunakan kode voucher VOLTIX10 (diskon 10%) atau HEMAT50 saat checkout.', time: 'Hari ini' },
+        { id: 'm2', unread: true, type: 'order', title: 'Paket VC-2026-8841 Dalam Perjalanan', body: 'Paket Anda (Resi JNE00884192ID) sedang transit menuju Bandung. Cek halaman Pesanan untuk melihat lokasi terbaru.', time: 'Hari ini', orderId: 'VC-2026-8841' }
       ];
       writeJson(MSG_KEY, list);
     }
@@ -195,62 +192,16 @@
     });
   }
 
-  /* ==================== 3. INJECT MODALS ==================== */
-  function injectModals() {
-    if (document.getElementById('vcCheckoutModal')) return;
-    var wrap = document.createElement('div');
-    wrap.innerHTML =
-      /* CHECKOUT MODAL */
-      '<div class="modal fade vc-modal" id="vcCheckoutModal" tabindex="-1" aria-hidden="true">' +
-        '<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">' +
-          '<div class="modal-content">' +
-            '<div class="modal-header">' +
-              '<div><h5 class="modal-title fw-bold mb-0"><i class="bi bi-bag-check me-2 text-danger"></i>Simulasi Checkout &amp; Pembayaran</h5><small class="text-white-50">Mode simulasi — tidak ada transaksi uang asli</small></div>' +
-              '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>' +
-            '</div>' +
-            '<div class="modal-body p-4" id="vcCheckoutBody"></div>' +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-
-      /* TRACKING & ORDERS MODAL */
-      '<div class="modal fade vc-modal" id="vcTrackModal" tabindex="-1" aria-hidden="true">' +
-        '<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">' +
-          '<div class="modal-content">' +
-            '<div class="modal-header">' +
-              '<div><h5 class="modal-title fw-bold mb-0"><i class="bi bi-truck me-2 text-danger"></i>Pesanan Saya &amp; Lacak Lokasi Paket</h5><small class="text-white-50">Pantau posisi paket secara real-time (Simulasi)</small></div>' +
-              '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>' +
-            '</div>' +
-            '<div class="modal-body p-4" id="vcTrackBody"></div>' +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-
-      /* INBOX & LIVE CHAT MODAL */
-      '<div class="modal fade vc-modal" id="vcInboxModal" tabindex="-1" aria-hidden="true">' +
-        '<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">' +
-          '<div class="modal-content">' +
-            '<div class="modal-header">' +
-              '<div><h5 class="modal-title fw-bold mb-0"><i class="bi bi-chat-dots me-2 text-danger"></i>Pesan &amp; Live Chat CS</h5><small class="text-white-50">Notifikasi pesanan, pesan masuk &amp; bantuan CS 24/7</small></div>' +
-              '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>' +
-            '</div>' +
-            '<div class="modal-body p-4" id="vcInboxBody"></div>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(wrap);
-  }
-
-  /* ==================== 4. CHECKOUT FLOW ==================== */
-  var coState = { step: 1, courierId: 'jne', paymentId: 'qris', voucher: '', discount: 0 };
-
   function getCartItems() {
     var raw = readJson('voltixcomputer_cart', []);
     return raw.map(function (i) {
-      var p = RC.getProductById(i.id);
+      var p = window.RC ? RC.getProductById(i.id) : null;
       return p ? { id: p.id, name: p.name, qty: i.qty, price: RC.getCurrentPrice(p), img: RC.imageUrl(p.images[0]) } : null;
     }).filter(Boolean);
   }
+
+  /* ==================== 3. DEDICATED CHECKOUT PAGE (checkout.html) ==================== */
+  var coState = { step: 1, courierId: 'jne', paymentId: 'qris', voucher: '', lastOrder: null };
 
   function calcCheckout(items) {
     var subtotal = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
@@ -264,17 +215,32 @@
     return { subtotal: subtotal, courier: courier, shipping: shipping, discount: discount, total: total, code: code };
   }
 
-  function renderCheckout() {
-    var body = document.getElementById('vcCheckoutBody');
-    if (!body) return;
+  function saveProfileFromInputs() {
+    var prof = {
+      name: (document.getElementById('coName') ? document.getElementById('coName').value.trim() : ''),
+      phone: (document.getElementById('coPhone') ? document.getElementById('coPhone').value.trim() : ''),
+      city: (document.getElementById('coCity') ? document.getElementById('coCity').value.trim() : ''),
+      address: (document.getElementById('coAddr') ? document.getElementById('coAddr').value.trim() : '')
+    };
+    writeJson(PROFILE_KEY, prof);
+    return prof;
+  }
+
+  function renderCheckoutPage() {
+    var container = document.getElementById('vcCheckoutPage');
+    if (!container) return;
     var items = getCartItems();
+
     if (!items.length && coState.step < 3) {
-      body.innerHTML =
-        '<div class="text-center py-5">' +
+      container.innerHTML =
+        '<div class="card border rounded-4 p-5 text-center mx-auto" style="max-width:520px;">' +
           '<i class="bi bi-bag-x display-3 text-secondary opacity-50"></i>' +
-          '<h5 class="fw-bold mt-3">Keranjang Masih Kosong</h5>' +
-          '<p class="text-secondary small">Tambahkan produk terlebih dahulu untuk mencoba simulasi checkout.</p>' +
-          '<button class="btn btn-primary" data-bs-dismiss="modal">Lihat Produk</button>' +
+          '<h4 class="fw-bold mt-3">Keranjang Belanja Kosong</h4>' +
+          '<p class="text-secondary small mb-4">Silakan pilih produk terlebih dahulu sebelum melanjutkan ke halaman checkout.</p>' +
+          '<div class="d-flex justify-content-center gap-2">' +
+            '<a href="products.html" class="btn btn-primary px-4">Belanja Sekarang</a>' +
+            '<a href="orders.html" class="btn btn-outline-secondary px-4">Lihat Pesanan Saya</a>' +
+          '</div>' +
         '</div>';
       return;
     }
@@ -284,9 +250,9 @@
 
     var stepper =
       '<div class="vc-steps">' +
-        '<div class="vc-step ' + (coState.step === 1 ? 'active' : 'done') + '"><span class="vc-step-num"><span>1</span></span><span>Alamat &amp; Kurir</span></div>' +
-        '<div class="vc-step ' + (coState.step === 2 ? 'active' : (coState.step > 2 ? 'done' : '')) + '"><span class="vc-step-num"><span>2</span></span><span>Pembayaran</span></div>' +
-        '<div class="vc-step ' + (coState.step === 3 ? 'done' : '') + '"><span class="vc-step-num"><span>3</span></span><span>Selesai</span></div>' +
+        '<div class="vc-step ' + (coState.step === 1 ? 'active' : 'done') + '"><span class="vc-step-num"><span>1</span></span><span>Alamat &amp; Pengiriman</span></div>' +
+        '<div class="vc-step ' + (coState.step === 2 ? 'active' : (coState.step > 2 ? 'done' : '')) + '"><span class="vc-step-num"><span>2</span></span><span>Metode Pembayaran</span></div>' +
+        '<div class="vc-step ' + (coState.step === 3 ? 'done' : '') + '"><span class="vc-step-num"><span>3</span></span><span>Pesanan Selesai</span></div>' +
       '</div>';
 
     if (coState.step === 1) {
@@ -300,28 +266,34 @@
       }).join('');
 
       var itemsHtml = items.map(function (i) {
-        return '<div class="d-flex justify-content-between align-items-center small py-1 border-bottom">' +
-          '<span class="text-truncate me-2">' + esc(i.name) + ' <strong>x' + i.qty + '</strong></span>' +
-          '<span class="fw-semibold flex-shrink-0">' + RC.formatRupiah(i.price * i.qty) + '</span>' +
+        return '<div class="d-flex gap-2 align-items-center py-2 border-bottom">' +
+          '<img src="' + i.img + '" alt="' + esc(i.name) + '" width="46" height="46" class="rounded object-fit-cover flex-shrink-0">' +
+          '<div class="flex-grow-1 min-w-0"><div class="small fw-semibold text-truncate">' + esc(i.name) + '</div><small class="text-secondary">Qty: ' + i.qty + '</small></div>' +
+          '<div class="small fw-bold flex-shrink-0">' + RC.formatRupiah(i.price * i.qty) + '</div>' +
         '</div>';
       }).join('');
 
-      body.innerHTML = stepper +
+      container.innerHTML = stepper +
         '<div class="row g-4">' +
-          '<div class="col-md-7">' +
-            '<h6 class="fw-bold mb-3">Data Penerima</h6>' +
-            '<div class="row g-2 mb-3">' +
-              '<div class="col-sm-6"><label class="form-label small fw-semibold">Nama Lengkap *</label><input id="coName" class="form-control form-control-sm" value="' + esc(prof.name) + '" placeholder="Contoh: Budi Santoso"></div>' +
-              '<div class="col-sm-6"><label class="form-label small fw-semibold">No. WhatsApp *</label><input id="coPhone" class="form-control form-control-sm" value="' + esc(prof.phone) + '" placeholder="0812-xxxx-xxxx"></div>' +
-              '<div class="col-12"><label class="form-label small fw-semibold">Kota / Kabupaten *</label><input id="coCity" class="form-control form-control-sm" value="' + esc(prof.city) + '" placeholder="Contoh: Surabaya, Jawa Timur"></div>' +
-              '<div class="col-12"><label class="form-label small fw-semibold">Alamat Lengkap *</label><textarea id="coAddr" rows="2" class="form-control form-control-sm" placeholder="Nama jalan, nomor rumah, RT/RW, patokan">' + esc(prof.address) + '</textarea></div>' +
+          '<div class="col-lg-7">' +
+            '<div class="card border rounded-4 p-4 mb-4">' +
+              '<h5 class="fw-bold mb-3"><i class="bi bi-geo-alt text-danger me-2"></i>Alamat Pengiriman</h5>' +
+              '<div class="row g-3">' +
+                '<div class="col-sm-6"><label class="form-label small fw-semibold">Nama Penerima *</label><input id="coName" class="form-control" value="' + esc(prof.name) + '" placeholder="Contoh: Budi Santoso"></div>' +
+                '<div class="col-sm-6"><label class="form-label small fw-semibold">No. WhatsApp *</label><input id="coPhone" class="form-control" value="' + esc(prof.phone) + '" placeholder="0812-xxxx-xxxx"></div>' +
+                '<div class="col-12"><label class="form-label small fw-semibold">Kota / Kabupaten *</label><input id="coCity" class="form-control" value="' + esc(prof.city) + '" placeholder="Contoh: Surabaya, Jawa Timur"></div>' +
+                '<div class="col-12"><label class="form-label small fw-semibold">Alamat Lengkap *</label><textarea id="coAddr" rows="3" class="form-control" placeholder="Nama jalan, nomor rumah, RT/RW, patokan">' + esc(prof.address) + '</textarea></div>' +
+              '</div>' +
             '</div>' +
-            '<h6 class="fw-bold mb-2">Pilih Kurir Pengiriman</h6>' + courierHtml +
+            '<div class="card border rounded-4 p-4">' +
+              '<h5 class="fw-bold mb-3"><i class="bi bi-truck text-danger me-2"></i>Pilih Kurir Pengiriman</h5>' +
+              courierHtml +
+            '</div>' +
           '</div>' +
-          '<div class="col-md-5">' +
-            '<div class="bg-light rounded-4 p-3 border">' +
-              '<h6 class="fw-bold mb-2">Ringkasan Pesanan (' + items.length + ')</h6>' +
-              '<div class="mb-3" style="max-height:140px;overflow:auto;">' + itemsHtml + '</div>' +
+          '<div class="col-lg-5">' +
+            '<div class="card border rounded-4 p-4 bg-light position-sticky" style="top:110px;">' +
+              '<h5 class="fw-bold mb-3">Ringkasan Pesanan (' + items.length + ')</h5>' +
+              '<div class="mb-3" style="max-height:220px;overflow:auto;">' + itemsHtml + '</div>' +
               '<label class="form-label small fw-semibold mb-1">Kode Voucher Promo</label>' +
               '<div class="input-group input-group-sm mb-2">' +
                 '<input id="coVoucher" class="form-control text-uppercase" value="' + esc(coState.voucher) + '" placeholder="VOLTIX10 / HEMAT50">' +
@@ -335,29 +307,28 @@
               '<div class="d-flex justify-content-between small mb-1"><span>Ongkir (' + calc.courier.name + ')</span><span class="' + (calc.shipping === 0 ? 'text-success fw-semibold' : '') + '">' + (calc.shipping === 0 ? 'GRATIS' : RC.formatRupiah(calc.shipping)) + '</span></div>' +
               (calc.discount > 0 ? '<div class="d-flex justify-content-between small mb-1 text-success"><span>Diskon (' + calc.code + ')</span><span>-' + RC.formatRupiah(calc.discount) + '</span></div>' : '') +
               '<hr class="my-2">' +
-              '<div class="d-flex justify-content-between fw-bold fs-6 mb-3"><span>Total Bayar</span><span class="text-danger">' + RC.formatRupiah(calc.total) + '</span></div>' +
-              '<button class="btn btn-primary w-100 fw-semibold" id="coNextPay">Lanjut ke Pembayaran <i class="bi bi-arrow-right ms-1"></i></button>' +
+              '<div class="d-flex justify-content-between fw-bold fs-5 mb-3"><span>Total Bayar</span><span class="text-danger">' + RC.formatRupiah(calc.total) + '</span></div>' +
+              '<button class="btn btn-primary btn-lg w-100 fw-semibold" id="coNextPay">Lanjut ke Pembayaran <i class="bi bi-arrow-right ms-1"></i></button>' +
             '</div>' +
           '</div>' +
         '</div>';
 
-      body.querySelectorAll('[data-pick-courier]').forEach(function (el) {
+      container.querySelectorAll('[data-pick-courier]').forEach(function (el) {
         el.addEventListener('click', function () {
           saveProfileFromInputs();
           coState.courierId = el.getAttribute('data-pick-courier');
-          renderCheckout();
+          renderCheckoutPage();
         });
       });
-      body.querySelectorAll('[data-use-voucher]').forEach(function (el) {
+      container.querySelectorAll('[data-use-voucher]').forEach(function (el) {
         el.addEventListener('click', function () {
           saveProfileFromInputs();
           coState.voucher = el.getAttribute('data-use-voucher');
           showPopup({ title: 'Voucher Diterapkan', message: 'Kode ' + coState.voucher + ' berhasil dipasang!', type: 'success' });
-          renderCheckout();
+          renderCheckoutPage();
         });
       });
-      var applyBtn = document.getElementById('coApplyVoucher');
-      if (applyBtn) applyBtn.addEventListener('click', function () {
+      document.getElementById('coApplyVoucher').addEventListener('click', function () {
         saveProfileFromInputs();
         var v = (document.getElementById('coVoucher').value || '').trim().toUpperCase();
         if (v === 'VOLTIX10' || v === 'HEMAT50') {
@@ -365,9 +336,9 @@
           showPopup({ title: 'Voucher Aktif', message: 'Potongan harga diterapkan untuk ' + v, type: 'success' });
         } else {
           coState.voucher = '';
-          showPopup({ title: 'Voucher Tidak Valid', message: 'Coba kode VOLTIX10 atau HEMAT50.', type: 'warning' });
+          showPopup({ title: 'Voucher Tidak Valid', message: 'Gunakan kode VOLTIX10 atau HEMAT50.', type: 'warning' });
         }
-        renderCheckout();
+        renderCheckoutPage();
       });
       document.getElementById('coNextPay').addEventListener('click', function () {
         var p = saveProfileFromInputs();
@@ -376,7 +347,8 @@
           return;
         }
         coState.step = 2;
-        renderCheckout();
+        renderCheckoutPage();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       });
     } else if (coState.step === 2) {
       var payHtml = PAYMENTS.map(function (pm) {
@@ -391,8 +363,8 @@
       if (coState.paymentId === 'qris') {
         payDetail =
           '<div class="text-center bg-white border rounded-3 p-3 mb-3">' +
-            '<div class="small fw-bold mb-2">Scan QRIS VoltixComputer (Simulasi)</div>' +
-            '<svg width="130" height="130" viewBox="0 0 130 130" class="border rounded p-1 bg-white">' +
+            '<div class="small fw-bold mb-2">Scan QRIS VoltixComputer</div>' +
+            '<svg width="140" height="140" viewBox="0 0 130 130" class="border rounded p-1 bg-white">' +
               '<rect width="130" height="130" fill="#fff"/>' +
               '<rect x="8" y="8" width="32" height="32" fill="#0F172A"/><rect x="14" y="14" width="20" height="20" fill="#fff"/><rect x="19" y="19" width="10" height="10" fill="#DC2626"/>' +
               '<rect x="90" y="8" width="32" height="32" fill="#0F172A"/><rect x="96" y="14" width="20" height="20" fill="#fff"/><rect x="101" y="19" width="10" height="10" fill="#0F172A"/>' +
@@ -413,77 +385,60 @@
           '</div>';
       }
 
-      body.innerHTML = stepper +
+      container.innerHTML = stepper +
         '<div class="row g-4">' +
-          '<div class="col-md-7"><h6 class="fw-bold mb-3">Pilih Metode Pembayaran</h6>' + payHtml + '</div>' +
-          '<div class="col-md-5">' +
-            '<div class="bg-light rounded-4 p-3 border">' +
-              '<h6 class="fw-bold mb-2">Konfirmasi Bayar</h6>' +
+          '<div class="col-lg-7"><div class="card border rounded-4 p-4"><h5 class="fw-bold mb-3"><i class="bi bi-credit-card text-danger me-2"></i>Pilih Metode Pembayaran</h5>' + payHtml + '</div></div>' +
+          '<div class="col-lg-5">' +
+            '<div class="card border rounded-4 p-4 bg-light">' +
+              '<h5 class="fw-bold mb-3">Konfirmasi Pembayaran</h5>' +
               payDetail +
-              '<div class="d-flex justify-content-between small mb-1"><span>Total Tagihan</span><strong class="text-danger fs-6">' + RC.formatRupiah(calc.total) + '</strong></div>' +
-              '<div class="small text-secondary mb-3"><i class="bi bi-shield-lock text-success me-1"></i>Simulasi pembayaran aman 100%</div>' +
-              '<button class="btn btn-primary w-100 fw-bold py-2 mb-2" id="coPayNow"><i class="bi bi-check2-circle me-1"></i>Bayar Sekarang (Simulasi)</button>' +
+              '<div class="d-flex justify-content-between small mb-1"><span>Total Tagihan</span><strong class="text-danger fs-5">' + RC.formatRupiah(calc.total) + '</strong></div>' +
+              '<div class="small text-secondary mb-3"><i class="bi bi-shield-lock text-success me-1"></i>Transaksi terenkripsi &amp; aman</div>' +
+              '<button class="btn btn-primary btn-lg w-100 fw-bold mb-2" id="coPayNow"><i class="bi bi-check2-circle me-1"></i>Bayar Sekarang</button>' +
               '<button class="btn btn-outline-secondary btn-sm w-100" id="coBackStep"><i class="bi bi-arrow-left me-1"></i>Kembali ke Alamat</button>' +
             '</div>' +
           '</div>' +
         '</div>';
 
-      body.querySelectorAll('[data-pick-pay]').forEach(function (el) {
+      container.querySelectorAll('[data-pick-pay]').forEach(function (el) {
         el.addEventListener('click', function () {
           coState.paymentId = el.getAttribute('data-pick-pay');
-          renderCheckout();
+          renderCheckoutPage();
         });
       });
       var copyBtn = document.getElementById('coCopyVa');
       if (copyBtn) copyBtn.addEventListener('click', function () {
         showPopup({ title: 'Disalin!', message: 'Nomor Virtual Account berhasil disalin.', type: 'info' });
       });
-      document.getElementById('coBackStep').addEventListener('click', function () { coState.step = 1; renderCheckout(); });
+      document.getElementById('coBackStep').addEventListener('click', function () { coState.step = 1; renderCheckoutPage(); });
       document.getElementById('coPayNow').addEventListener('click', function () {
         var btn = this;
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Memverifikasi Pembayaran...';
-        setTimeout(function () {
-          completeSimulatedOrder(items, calc);
-        }, 1000);
+        setTimeout(function () { completeOrder(items, calc); }, 950);
       });
     } else if (coState.step === 3 && coState.lastOrder) {
       var o = coState.lastOrder;
-      body.innerHTML = stepper +
-        '<div class="text-center py-3">' +
-          '<div class="vc-check-ring"><i class="bi bi-check-lg"></i></div>' +
-          '<h4 class="fw-bold mb-1">Pembayaran Berhasil!</h4>' +
-          '<p class="text-secondary small mb-4">Pesanan simulasi Anda telah tercatat dan siap dilacak posisinya.</p>' +
-          '<div class="bg-light border rounded-4 p-3 text-start mx-auto mb-4" style="max-width:460px;">' +
-            '<div class="d-flex justify-content-between small py-1 border-bottom"><span class="text-secondary">No. Pesanan</span><strong class="text-dark">' + o.id + '</strong></div>' +
-            '<div class="d-flex justify-content-between small py-1 border-bottom"><span class="text-secondary">No. Resi (' + o.courier.name + ')</span><strong class="text-danger">' + o.resi + '</strong></div>' +
-            '<div class="d-flex justify-content-between small py-1 border-bottom"><span class="text-secondary">Metode Bayar</span><span>' + o.payment.name + '</span></div>' +
-            '<div class="d-flex justify-content-between small py-1"><span>Total Dibayar</span><strong class="text-success">' + RC.formatRupiah(o.total) + '</strong></div>' +
+      container.innerHTML = stepper +
+        '<div class="card border rounded-4 p-4 p-lg-5 text-center mx-auto" style="max-width:600px;">' +
+          '<div class="vc-check-ring mx-auto"><i class="bi bi-check-lg"></i></div>' +
+          '<h3 class="fw-bold mb-1">Pembayaran Berhasil!</h3>' +
+          '<p class="text-secondary small mb-4">Terima kasih telah berbelanja di VoltixComputer. Pesanan Anda sedang segera diproses.</p>' +
+          '<div class="bg-light border rounded-4 p-3 text-start mb-4">' +
+            '<div class="d-flex justify-content-between small py-2 border-bottom"><span class="text-secondary">No. Pesanan</span><strong class="text-dark">' + o.id + '</strong></div>' +
+            '<div class="d-flex justify-content-between small py-2 border-bottom"><span class="text-secondary">No. Resi (' + o.courier.name + ')</span><strong class="text-danger">' + o.resi + '</strong></div>' +
+            '<div class="d-flex justify-content-between small py-2 border-bottom"><span class="text-secondary">Metode Pembayaran</span><span>' + o.payment.name + '</span></div>' +
+            '<div class="d-flex justify-content-between small py-2"><span>Total Dibayar</span><strong class="text-success fs-6">' + RC.formatRupiah(o.total) + '</strong></div>' +
           '</div>' +
           '<div class="d-flex flex-wrap justify-content-center gap-2">' +
-            '<button class="btn btn-primary px-4 fw-semibold" id="coGoTrack"><i class="bi bi-geo-alt-fill me-1"></i>Lacak Lokasi Paket</button>' +
-            '<button class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Lanjut Belanja</button>' +
+            '<a href="orders.html?order=' + encodeURIComponent(o.id) + '" class="btn btn-primary btn-lg px-4 fw-semibold"><i class="bi bi-geo-alt-fill me-1"></i>Lacak Lokasi Paket</a>' +
+            '<a href="products.html" class="btn btn-outline-secondary btn-lg px-4">Lanjut Belanja</a>' +
           '</div>' +
         '</div>';
-      document.getElementById('coGoTrack').addEventListener('click', function () {
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('vcCheckoutModal')).hide();
-        openTracking(o.id);
-      });
     }
   }
 
-  function saveProfileFromInputs() {
-    var prof = {
-      name: (document.getElementById('coName') ? document.getElementById('coName').value.trim() : ''),
-      phone: (document.getElementById('coPhone') ? document.getElementById('coPhone').value.trim() : ''),
-      city: (document.getElementById('coCity') ? document.getElementById('coCity').value.trim() : ''),
-      address: (document.getElementById('coAddr') ? document.getElementById('coAddr').value.trim() : '')
-    };
-    writeJson(PROFILE_KEY, prof);
-    return prof;
-  }
-
-  function completeSimulatedOrder(items, calc) {
+  function completeOrder(items, calc) {
     var prof = readJson(PROFILE_KEY, { name: 'Pelanggan', phone: '-', city: 'Jakarta', address: '-' });
     var pay = PAYMENTS.find(function (p) { return p.id === coState.paymentId; }) || PAYMENTS[0];
     var rand = Math.floor(1000 + Math.random() * 8999);
@@ -525,41 +480,29 @@
     if (window.Cart && window.Cart.clear) window.Cart.clear();
     coState.lastOrder = order;
     coState.step = 3;
-    renderCheckout();
+    renderCheckoutPage();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 
     showPopup({
       title: 'Pesanan Berhasil Dibuat!',
-      message: 'Order ' + orderId + ' sedang dikemas. Klik untuk lacak lokasi paket.',
+      message: 'Order ' + orderId + ' sedang dikemas. Cek status pengiriman di halaman Pesanan.',
       type: 'success',
       actionLabel: 'Lacak Paket',
-      onAction: function () { openTracking(orderId); }
+      onAction: function () { window.location.href = baseUrl() + 'orders.html?order=' + encodeURIComponent(orderId); }
     });
   }
 
-  function openCheckout() {
-    injectModals();
-    var offEl = document.getElementById('cartOffcanvas');
-    if (offEl && window.bootstrap) {
-      var off = bootstrap.Offcanvas.getInstance(offEl);
-      if (off) off.hide();
-    }
-    coState.step = 1;
-    renderCheckout();
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('vcCheckoutModal')).show();
-  }
-
-  /* ==================== 5. PACKAGE TRACKING & ORDERS ==================== */
-  function openTracking(orderId) {
-    injectModals();
-    renderTracking(orderId || getOrders()[0].id, 'track');
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('vcTrackModal')).show();
-  }
-
-  function renderTracking(activeOrderId, activeTab) {
-    var body = document.getElementById('vcTrackBody');
-    if (!body) return;
+  /* ==================== 4. DEDICATED ORDERS & TRACKING PAGE (orders.html) ==================== */
+  function renderOrdersPage(activeOrderId, activeTab) {
+    var container = document.getElementById('vcOrdersPage');
+    if (!container) return;
     var orders = getOrders();
+    if (!activeOrderId) {
+      var params = new URLSearchParams(window.location.search);
+      activeOrderId = params.get('order') || orders[0].id;
+    }
     var current = orders.find(function (o) { return o.id === activeOrderId || o.resi === activeOrderId; }) || orders[0];
+    activeTab = activeTab || 'track';
 
     var pct = Math.round((current.stage / (TRACK_STAGES.length - 1)) * 100);
     var stageInfo = TRACK_STAGES[current.stage] || TRACK_STAGES[0];
@@ -590,63 +533,91 @@
         '<div class="small mb-2">' + o.items.map(function (i) { return esc(i.name) + ' x' + i.qty; }).join(', ') + '</div>' +
         '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2">' +
           '<div class="small text-secondary">Resi: <strong class="text-dark">' + o.resi + '</strong> • Total: <strong class="text-danger">' + RC.formatRupiah(o.total) + '</strong></div>' +
-          '<button class="btn btn-sm btn-outline-primary" data-track-id="' + o.id + '"><i class="bi bi-geo-alt me-1"></i>Lacak Lokasi</button>' +
+          '<button class="btn btn-sm btn-outline-primary" data-pick-order="' + o.id + '"><i class="bi bi-geo-alt me-1"></i>Lacak Lokasi</button>' +
         '</div>' +
       '</div>';
     }).join('');
 
-    var quickChips = orders.slice(0, 4).map(function (o) {
-      var activeCls = o.id === current.id ? 'bg-danger text-white' : 'bg-light text-dark border';
-      return '<button type="button" class="badge border-0 px-2 py-1 ' + activeCls + '" data-track-id="' + o.id + '">' + o.id + '</button>';
+    var quickChips = orders.slice(0, 5).map(function (o) {
+      var activeCls = o.id === current.id ? 'bg-danger text-white' : 'bg-white text-dark border';
+      return '<button type="button" class="badge border-0 px-3 py-2 ' + activeCls + '" data-pick-order="' + o.id + '">' + o.id + '</button>';
     }).join(' ');
 
-    body.innerHTML =
-      '<ul class="nav nav-pills mb-3 gap-2">' +
-        '<li class="nav-item"><button class="nav-link ' + (activeTab === 'track' ? 'active bg-danger' : 'text-dark bg-light') + ' py-1 px-3 small fw-semibold" id="tabBtnTrack"><i class="bi bi-geo-alt me-1"></i>Lacak Lokasi Paket</button></li>' +
-        '<li class="nav-item"><button class="nav-link ' + (activeTab === 'list' ? 'active bg-danger' : 'text-dark bg-light') + ' py-1 px-3 small fw-semibold" id="tabBtnList"><i class="bi bi-receipt me-1"></i>Riwayat Pesanan (' + orders.length + ')</button></li>' +
-      '</ul>' +
-
-      (activeTab === 'track' ? (
-        '<form class="input-group input-group-sm mb-2" id="trackSearchForm">' +
-          '<input class="form-control" id="trackInput" placeholder="Masukkan No. Order (VC-2026-...) atau No. Resi" value="' + esc(current.id) + '">' +
-          '<button class="btn btn-primary" type="submit"><i class="bi bi-search me-1"></i>Lacak</button>' +
-        '</form>' +
-        '<div class="d-flex flex-wrap align-items-center gap-1 mb-3"><small class="text-secondary me-1">Pesanan Anda:</small>' + quickChips + '</div>' +
-
-        '<div class="vc-route-map mb-4">' +
-          '<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">' +
-            '<div>' +
-              '<span class="badge bg-danger mb-1">' + stageInfo.title + '</span>' +
-              '<div class="fw-bold">' + esc(current.resi) + ' <small class="fw-normal text-white-50">(' + esc(current.courier.name) + ')</small></div>' +
+    container.innerHTML =
+      '<div class="row g-4">' +
+        '<div class="col-lg-8">' +
+          '<div class="card border rounded-4 p-4">' +
+            '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">' +
+              '<ul class="nav nav-pills gap-2">' +
+                '<li class="nav-item"><button class="nav-link ' + (activeTab === 'track' ? 'active bg-danger' : 'text-dark bg-light') + ' py-1 px-3 small fw-semibold" id="ordTabTrack"><i class="bi bi-geo-alt me-1"></i>Lacak Lokasi Paket</button></li>' +
+                '<li class="nav-item"><button class="nav-link ' + (activeTab === 'list' ? 'active bg-danger' : 'text-dark bg-light') + ' py-1 px-3 small fw-semibold" id="ordTabList"><i class="bi bi-receipt me-1"></i>Riwayat Pesanan (' + orders.length + ')</button></li>' +
+              '</ul>' +
             '</div>' +
-            '<div class="text-end small"><span class="text-white-50">Progres Pengiriman</span><div class="fw-bold fs-5">' + pct + '%</div></div>' +
-          '</div>' +
-          '<div class="vc-route-track">' +
-            '<div class="vc-route-fill" style="width:' + pct + '%;"></div>' +
-            '<div class="vc-route-truck" style="left:' + Math.max(4, Math.min(96, pct)) + '%;"><i class="bi bi-truck"></i></div>' +
-          '</div>' +
-          '<div class="d-flex justify-content-between small text-white-50">' +
-            '<span><i class="bi bi-shop me-1"></i>Jakarta Pusat</span>' +
-            '<span><i class="bi bi-building me-1"></i>Hub Sortir</span>' +
-            '<span><i class="bi bi-house-door me-1"></i>' + esc(destCity) + '</span>' +
+
+            (activeTab === 'track' ? (
+              '<form class="input-group mb-2" id="trackSearchForm">' +
+                '<input class="form-control" id="trackInput" placeholder="Masukkan No. Order (VC-2026-...) atau No. Resi" value="' + esc(current.id) + '">' +
+                '<button class="btn btn-primary px-4" type="submit"><i class="bi bi-search me-1"></i>Lacak</button>' +
+              '</form>' +
+              '<div class="d-flex flex-wrap align-items-center gap-2 mb-4"><small class="text-secondary">Pesanan Anda:</small>' + quickChips + '</div>' +
+
+              '<div class="vc-route-map mb-4">' +
+                '<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">' +
+                  '<div>' +
+                    '<span class="badge bg-danger mb-1">' + stageInfo.title + '</span>' +
+                    '<div class="fw-bold fs-5">' + esc(current.resi) + ' <small class="fw-normal text-white-50 fs-6">(' + esc(current.courier.name) + ')</small></div>' +
+                  '</div>' +
+                  '<div class="text-end small"><span class="text-white-50">Progres Pengiriman</span><div class="fw-bold fs-4">' + pct + '%</div></div>' +
+                '</div>' +
+                '<div class="vc-route-track">' +
+                  '<div class="vc-route-fill" style="width:' + pct + '%;"></div>' +
+                  '<div class="vc-route-truck" style="left:' + Math.max(4, Math.min(96, pct)) + '%;"><i class="bi bi-truck"></i></div>' +
+                '</div>' +
+                '<div class="d-flex justify-content-between small text-white-50">' +
+                  '<span><i class="bi bi-shop me-1"></i>Jakarta Pusat</span>' +
+                  '<span><i class="bi bi-building me-1"></i>Hub Sortir</span>' +
+                  '<span><i class="bi bi-house-door me-1"></i>' + esc(destCity) + '</span>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">' +
+                '<h6 class="fw-bold mb-0">Riwayat Lokasi Paket</h6>' +
+                (current.stage < TRACK_STAGES.length - 1
+                  ? '<button class="btn btn-sm btn-primary" id="btnAdvanceTrack"><i class="bi bi-arrow-clockwise me-1"></i>Perbarui Status Pengiriman</button>'
+                  : '<span class="badge bg-success-subtle text-success px-3 py-2"><i class="bi bi-check-circle-fill me-1"></i>Paket Sudah Diterima</span>') +
+              '</div>' +
+              '<div class="vc-timeline">' + timelineHtml + '</div>'
+            ) : orderCards) +
           '</div>' +
         '</div>' +
 
-        '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">' +
-          '<h6 class="fw-bold mb-0">Riwayat Lokasi Paket</h6>' +
-          (current.stage < TRACK_STAGES.length - 1
-            ? '<button class="btn btn-sm btn-primary" id="btnAdvanceTrack"><i class="bi bi-fast-forward-fill me-1"></i>Simulasikan Perpindahan Paket</button>'
-            : '<span class="badge bg-success-subtle text-success px-3 py-2"><i class="bi bi-check-circle-fill me-1"></i>Paket Sudah Diterima</span>') +
+        '<div class="col-lg-4">' +
+          '<div class="card border rounded-4 p-4 bg-light">' +
+            '<h6 class="fw-bold mb-3">Detail Pesanan ' + current.id + '</h6>' +
+            '<div class="small mb-3">' +
+              '<div class="text-secondary">Penerima</div>' +
+              '<div class="fw-semibold">' + esc(current.customer.name) + ' (' + esc(current.customer.phone) + ')</div>' +
+              '<div class="text-secondary mt-1">' + esc(current.customer.address) + ', ' + esc(destCity) + '</div>' +
+            '</div>' +
+            '<hr class="my-2">' +
+            '<div class="small mb-3">' +
+              current.items.map(function (i) {
+                return '<div class="d-flex justify-content-between py-1"><span>' + esc(i.name) + ' ×' + i.qty + '</span><strong>' + RC.formatRupiah(i.price * i.qty) + '</strong></div>';
+              }).join('') +
+            '</div>' +
+            '<hr class="my-2">' +
+            '<div class="d-flex justify-content-between fw-bold mb-3"><span>Total</span><span class="text-danger">' + RC.formatRupiah(current.total) + '</span></div>' +
+            '<button type="button" class="btn btn-outline-danger btn-sm w-100" data-open-chat><i class="bi bi-headset me-1"></i>Butuh Bantuan? Chat CS</button>' +
+          '</div>' +
         '</div>' +
-        '<div class="vc-timeline">' + timelineHtml + '</div>'
-      ) : orderCards);
+      '</div>';
 
-    document.getElementById('tabBtnTrack').addEventListener('click', function () { renderTracking(current.id, 'track'); });
-    document.getElementById('tabBtnList').addEventListener('click', function () { renderTracking(current.id, 'list'); });
+    document.getElementById('ordTabTrack').addEventListener('click', function () { renderOrdersPage(current.id, 'track'); });
+    document.getElementById('ordTabList').addEventListener('click', function () { renderOrdersPage(current.id, 'list'); });
 
-    body.querySelectorAll('[data-track-id]').forEach(function (btn) {
+    container.querySelectorAll('[data-pick-order]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        renderTracking(btn.getAttribute('data-track-id'), 'track');
+        renderOrdersPage(btn.getAttribute('data-pick-order'), 'track');
       });
     });
 
@@ -659,7 +630,7 @@
         showPopup({ title: 'Resi Tidak Ditemukan', message: 'Periksa kembali nomor pesanan atau pilih dari daftar pesanan Anda.', type: 'warning' });
         return;
       }
-      renderTracking(found.id, 'track');
+      renderOrdersPage(found.id, 'track');
     });
 
     var advBtn = document.getElementById('btnAdvanceTrack');
@@ -678,19 +649,70 @@
           body: 'Lokasi terbaru: ' + loc + '.',
           orderId: target.id
         });
-        showPopup({ title: st.title, message: 'Paket ' + target.id + ' kini di: ' + loc, type: target.stage === TRACK_STAGES.length - 1 ? 'success' : 'info' });
-        renderTracking(target.id, 'track');
+        showPopup({ title: st.title, message: 'Paket ' + target.id + ' kini berada di: ' + loc, type: target.stage === TRACK_STAGES.length - 1 ? 'success' : 'info' });
+        renderOrdersPage(target.id, 'track');
       }
     });
   }
 
-  /* ==================== 6. INBOX & LIVE CHAT CS (SMART CHATBOT) ==================== */
+  /* ==================== 5. KOTAK PESAN MODAL ==================== */
+  function ensureInboxModal() {
+    if (document.getElementById('vcInboxModal')) return;
+    var wrap = document.createElement('div');
+    wrap.innerHTML =
+      '<div class="modal fade vc-modal" id="vcInboxModal" tabindex="-1" aria-hidden="true">' +
+        '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">' +
+          '<div class="modal-content">' +
+            '<div class="modal-header">' +
+              '<div><h5 class="modal-title fw-bold mb-0"><i class="bi bi-inbox me-2 text-danger"></i>Kotak Pesan</h5><small class="text-white-50">Notifikasi pesanan, promo &amp; pesan Anda</small></div>' +
+              '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>' +
+            '</div>' +
+            '<div class="modal-body p-4" id="vcInboxBody"></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+  }
+
+  function openInbox() {
+    ensureInboxModal();
+    var msgs = getMessages();
+    msgs.forEach(function (m) { m.unread = false; });
+    writeJson(MSG_KEY, msgs);
+    updateMsgBadge();
+
+    var body = document.getElementById('vcInboxBody');
+    var msgHtml = msgs.length ? msgs.map(function (m) {
+      var ico = m.type === 'order' ? 'bi-truck text-danger' : (m.type === 'contact' ? 'bi-envelope-check text-primary' : 'bi-gift text-success');
+      return '<div class="border rounded-3 p-3 mb-2 bg-white">' +
+        '<div class="d-flex justify-content-between align-items-start gap-2">' +
+          '<div class="fw-bold small"><i class="bi ' + ico + ' me-2"></i>' + esc(m.title) + '</div>' +
+          '<small class="text-secondary flex-shrink-0" style="font-size:11px;">' + esc(m.time) + '</small>' +
+        '</div>' +
+        '<p class="small text-secondary mb-0 mt-1">' + esc(m.body) + '</p>' +
+        (m.orderId ? '<a class="btn btn-sm btn-link text-danger p-0 mt-1 small fw-semibold" href="' + baseUrl() + 'orders.html?order=' + encodeURIComponent(m.orderId) + '">Lacak Paket ' + m.orderId + ' &rarr;</a>' : '') +
+      '</div>';
+    }).join('') : '<div class="text-center py-4 text-secondary small">Belum ada pesan masuk.</div>';
+
+    body.innerHTML = msgHtml +
+      '<div class="text-center pt-2 border-top mt-3">' +
+        '<button type="button" class="btn btn-outline-danger btn-sm" id="inboxOpenChat"><i class="bi bi-headset me-1"></i>Buka Live Chat CS</button>' +
+      '</div>';
+
+    document.getElementById('inboxOpenChat').addEventListener('click', function () {
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('vcInboxModal')).hide();
+      openFloatingChat();
+    });
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('vcInboxModal')).show();
+  }
+
+  /* ==================== 6. FLOATING BOTTOM-RIGHT LIVE CHAT CS WIDGET ==================== */
   function getChat() {
     var c = readJson(CHAT_KEY, null);
     if (!c || !c.length) {
       c = [{
         from: 'bot',
-        text: 'Halo! Saya Asisten CS VoltixComputer 👋\nSaya bisa bantu:\n• Cari produk & cek spek (misal: "laptop di bawah 15 juta", "spek RTX 4060")\n• Rekomendasi rakit PC sesuai budget\n• Lacak posisi paket & cek keranjang\n• Info promo voucher, ongkir & garansi\n\nAda yang bisa saya bantu hari ini?',
+        text: 'Halo! Saya CS VoltixComputer 👋\nSaya bisa bantu:\n• Cari produk & cek spek (misal: "laptop di bawah 20 juta", "spek RTX 4060")\n• Rekomendasi rakit PC sesuai budget\n• Lacak posisi paket & cek keranjang\n• Info promo voucher, ongkir & garansi\n\nAda yang bisa saya bantu?',
         time: 'Online'
       }];
       writeJson(CHAT_KEY, c);
@@ -732,7 +754,6 @@
     var allProds = (window.RC && RC.data && RC.data.products) ? RC.data.products : [];
     var budget = parseBudget(q);
 
-    // 1. Order / Resi Lookup
     var orderMatch = text.match(/(VC-\d{4}-\d{4}|(?:JNE|JT|SCP|INS)\d+ID)/i);
     if (orderMatch || /lacak|paket|pesanan|resi|dimana|sampai mana|status order/.test(q)) {
       var orders = getOrders();
@@ -740,18 +761,17 @@
         ? orders.find(function (o) { return o.id.toUpperCase() === orderMatch[1].toUpperCase() || o.resi.toUpperCase() === orderMatch[1].toUpperCase(); })
         : orders[0];
       if (!target) {
-        return { text: 'Maaf, nomor pesanan/resi "' + orderMatch[1] + '" tidak ditemukan. Anda bisa melihat daftar pesanan di tombol di bawah ini.', action: { type: 'track', label: 'Buka Lacak Pesanan' } };
+        return { text: 'Maaf, nomor pesanan/resi "' + orderMatch[1] + '" tidak ditemukan. Anda dapat melihat daftar pesanan di halaman Pesanan.', action: { type: 'track', label: 'Buka Halaman Pesanan' } };
       }
       var st = TRACK_STAGES[target.stage] || TRACK_STAGES[0];
       var lastHist = target.history[target.history.length - 1];
       var pct = Math.round((target.stage / (TRACK_STAGES.length - 1)) * 100);
       return {
-        text: '📦 Status Pesanan ' + target.id + ' (Resi: ' + target.resi + ')\n• Status: ' + st.title + ' (' + pct + '%)\n• Lokasi Terakhir: ' + (lastHist ? lastHist.loc : st.loc) + '\n• Kurir: ' + target.courier.name + '\n\nKlik tombol di bawah untuk melihat peta rute & simulasi perpindahan paket!',
+        text: '📦 Status Pesanan ' + target.id + ' (Resi: ' + target.resi + ')\n• Status: ' + st.title + ' (' + pct + '%)\n• Lokasi Terakhir: ' + (lastHist ? lastHist.loc : st.loc) + '\n• Kurir: ' + target.courier.name,
         action: { type: 'track', id: target.id, label: 'Lacak ' + target.id }
       };
     }
 
-    // 2. Cart & Checkout
     if (/keranjang|cart|checkout|bayar sekarang|belanjaan/.test(q)) {
       var items = getCartItems();
       if (!items.length) {
@@ -760,12 +780,11 @@
       var sub = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
       var summary = items.map(function (i) { return '• ' + i.name + ' (x' + i.qty + ') — ' + RC.formatRupiah(i.price * i.qty); }).join('\n');
       return {
-        text: '🛒 Isi Keranjang Anda (' + items.length + ' produk):\n' + summary + '\n\nSubtotal: ' + RC.formatRupiah(sub) + (sub >= 500000 ? ' (Gratis Ongkir! 🎉)' : '') + '\nPakai voucher VOLTIX10 untuk diskon 10% saat checkout!',
-        action: { type: 'checkout', label: 'Lanjut Checkout Sekarang' }
+        text: '🛒 Isi Keranjang Anda (' + items.length + ' produk):\n' + summary + '\n\nSubtotal: ' + RC.formatRupiah(sub) + (sub >= 500000 ? ' (Gratis Ongkir! 🎉)' : '') + '\nPakai voucher VOLTIX10 untuk diskon 10%!',
+        action: { type: 'checkout', label: 'Buka Halaman Checkout' }
       };
     }
 
-    // 3. Rakit PC Recommendation
     if (/rakit|build pc|pc gaming|komputer rakitan/.test(q)) {
       var picks = ['p005', 'p009', 'p014', 'p017', 'p019', 'p025'];
       var label = 'Mid-Range Gaming (1080p–1440p Ultra)';
@@ -777,12 +796,11 @@
       var buildTotal = buildProds.reduce(function (s, p) { return s + RC.getCurrentPrice(p); }, 0);
       var lines = buildProds.map(function (p) { return '• ' + p.categoryName + ': ' + p.name + ' (' + RC.formatRupiah(RC.getCurrentPrice(p)) + ')'; }).join('\n');
       return {
-        text: '🖥️ Rekomendasi Rakit PC — ' + label + ':\n' + lines + '\n\nEstimasi Total: ' + RC.formatRupiah(buildTotal) + '\nAnda bisa klik "+ Beli" pada komponen di bawah ini:',
+        text: '🖥️ Rekomendasi Rakit PC — ' + label + ':\n' + lines + '\n\nEstimasi Total: ' + RC.formatRupiah(buildTotal),
         products: buildProds.slice(0, 3).map(function (p) { return p.id; })
       };
     }
 
-    // 4. Specific Product Spec Lookup
     if (/spek|spesifikasi|detail|spec/.test(q)) {
       var specMatch = allProds.find(function (p) {
         var words = p.name.toLowerCase().split(/\s+/);
@@ -798,21 +816,19 @@
       }
     }
 
-    // 5. Voucher / Promo / Diskon
     if (/voucher|diskon|promo|kupon|potongan|deals|flash/.test(q)) {
       var deals = allProds.filter(function (p) { return !!p.discountPrice; }).slice(0, 3);
       return {
-        text: '🔥 Promo Aktif VoltixComputer:\n• Kode VOLTIX10 → Diskon 10% (maks. Rp 500.000)\n• Kode HEMAT50 → Potongan langsung Rp 50.000\n• Gratis Ongkir untuk belanja ≥ Rp 500.000!\n\nIni beberapa produk yang sedang diskon besar:',
+        text: '🔥 Promo Aktif VoltixComputer:\n• Kode VOLTIX10 → Diskon 10% (maks. Rp 500.000)\n• Kode HEMAT50 → Potongan langsung Rp 50.000\n• Gratis Ongkir untuk belanja ≥ Rp 500.000!',
         products: deals.map(function (p) { return p.id; })
       };
     }
 
-    // 6. Payment / Ongkir / Garansi / Toko
     if (/pembayaran|bayar|qris|cod|transfer|va|ewallet|gopay|ovo/.test(q)) {
-      return { text: '💳 Metode Pembayaran yang tersedia:\n• QRIS (semua e-wallet & m-banking)\n• Virtual Account (BCA & Mandiri)\n• E-Wallet (GoPay, OVO, DANA)\n• COD (Bayar di Tempat)\n\nSemua bisa dicoba langsung di mode Simulasi Checkout!' };
+      return { text: '💳 Metode Pembayaran yang tersedia:\n• QRIS (semua e-wallet & m-banking)\n• Virtual Account (BCA & Mandiri)\n• E-Wallet (GoPay, OVO, DANA)\n• COD (Bayar di Tempat)' };
     }
     if (/ongkir|kirim|ekspedisi|kurir|jne|j&t|sicepat|instant/.test(q)) {
-      return { text: '🚚 Info Pengiriman:\n• GRATIS ONGKIR untuk belanja ≥ Rp 500.000 (JNE Reguler & J&T Express)\n• Tersedia SiCepat BEST (1–2 hari) & Instant Courier (tiba hari ini)\n• Pengiriman dari Jakarta Pusat ke seluruh Indonesia dengan bubble wrap tebal.' };
+      return { text: '🚚 Info Pengiriman:\n• GRATIS ONGKIR untuk belanja ≥ Rp 500.000 (JNE Reguler & J&T Express)\n• Tersedia SiCepat BEST (1–2 hari) & Instant Courier (tiba hari ini)\n• Pengiriman dari Jakarta Pusat ke seluruh Indonesia.' };
     }
     if (/garansi|retur|rusak|original|ori|asli/.test(q)) {
       return { text: '🛡️ Garansi & Keaslian:\n• 100% produk original resmi distributor authorized\n• Garansi resmi 12 bulan (hingga 5–7 tahun untuk SSD & PSU tertentu)\n• Tukar baru dalam 7 hari jika ada kerusakan pabrik.' };
@@ -821,7 +837,6 @@
       return { text: '📍 Toko VoltixComputer:\n• Alamat: Jl. Mangga Dua No. 88, Jakarta Pusat\n• Jam Buka: Senin–Minggu, 09.00–21.00 WIB\n• WhatsApp: +62 812-3456-7890\n• Email: halo@voltixcomputer.id' };
     }
 
-    // 7. Smart Catalog Search (by category, brand, keyword, or budget)
     var catId = detectCategory(q);
     var stop = ['cari', 'mau', 'beli', 'harga', 'rekomendasi', 'yang', 'untuk', 'dibawah', 'bawah', 'maksimal', 'budget', 'juta', 'ribu', 'murah', 'terbaik', 'bagus', 'gaming', 'ada', 'dong', 'kak', 'min', 'tolong', 'produk', 'di'];
     var tokens = q.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 2 && stop.indexOf(w) === -1 && !/^\d+$/.test(w); });
@@ -842,81 +857,134 @@
 
       if (matched.length) {
         var top = matched.slice(0, 3);
-        var titleMsg = 'Saya menemukan ' + matched.length + ' produk yang cocok' + (budget ? ' (budget ≤ ' + RC.formatRupiah(budget) + ')' : '') + '. Ini pilihan terbaiknya:';
-        return { text: titleMsg, products: top.map(function (p) { return p.id; }) };
+        return {
+          text: 'Saya menemukan ' + matched.length + ' produk yang cocok' + (budget ? ' (budget ≤ ' + RC.formatRupiah(budget) + ')' : '') + ':',
+          products: top.map(function (p) { return p.id; })
+        };
       }
       if (budget) {
-        return { text: 'Belum ada produk di kategori tersebut di bawah ' + RC.formatRupiah(budget) + '. Coba naikkan sedikit budget-nya atau lihat semua katalog di menu Products ya!' };
+        return { text: 'Belum ada produk di kategori tersebut di bawah ' + RC.formatRupiah(budget) + '. Coba naikkan sedikit budget-nya atau cek menu Products ya!' };
       }
     }
 
-    // 8. Greetings / Thanks
     if (/^(halo|hai|hi|hello|pagi|siang|sore|malam|permisi|assalamualaikum)/.test(q)) {
       return { text: 'Halo kak! 😊 Ada yang bisa saya bantu? Anda bisa tanya rekomendasi produk (misal: "laptop di bawah 20 juta"), "rakit pc", "kode voucher", atau "lacak paket".' };
     }
     if (/terima kasih|makasih|thanks|thx|mantap|oke|ok\b/.test(q)) {
-      return { text: 'Sama-sama kak! 🙌 Senang bisa membantu. Kalau butuh rekomendasi produk lain atau mau cek status paket, langsung chat lagi ya!' };
+      return { text: 'Sama-sama kak! 🙌 Senang bisa membantu. Kalau butuh info produk lain atau cek status paket, langsung chat lagi ya!' };
     }
 
-    // 9. Helpful fallback with best sellers
     return {
-      text: 'Saya belum menangkap maksud spesifiknya, tapi saya bisa bantu banyak hal! Coba ketik misalnya:\n• "Laptop di bawah 20 juta"\n• "Rakit PC gaming"\n• "Spek ASUS ROG Strix"\n• "Lacak paket saya" atau "Kode voucher"'
+      text: 'Coba tanyakan misalnya:\n• "Laptop di bawah 20 juta"\n• "Rakit PC gaming"\n• "Spek ASUS ROG Strix"\n• "Lacak paket saya" atau "Kode voucher"'
     };
   }
 
   function renderChatProductCard(pid) {
     var p = window.RC ? RC.getProductById(pid) : null;
     if (!p) return '';
-    var base = window.VOLTIX_BASE || '';
+    var b = baseUrl();
     return '<div class="vc-chat-prod">' +
-      '<img src="' + RC.imageUrl(p.images[0]) + '" alt="' + esc(p.name) + '" onerror="this.onerror=null;this.src=\'' + base + 'images/products/' + p.images[0] + '.svg\'">' +
+      '<img src="' + RC.imageUrl(p.images[0]) + '" alt="' + esc(p.name) + '" onerror="this.onerror=null;this.src=\'' + b + 'images/products/' + p.images[0] + '.svg\'">' +
       '<div class="vc-chat-prod-info">' +
         '<div class="vc-chat-prod-name">' + esc(p.name) + '</div>' +
         '<div class="vc-chat-prod-price">' + RC.formatRupiah(RC.getCurrentPrice(p)) + '</div>' +
       '</div>' +
       '<div class="d-flex gap-1 flex-shrink-0">' +
-        '<a href="' + base + 'product/' + p.id + '.html" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:11px;">Detail</a>' +
+        '<a href="' + b + 'product/' + p.id + '.html" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:11px;">Detail</a>' +
         '<button type="button" class="btn btn-primary btn-sm py-0 px-2" style="font-size:11px;" data-add-to-cart="' + p.id + '">+ Beli</button>' +
       '</div>' +
     '</div>';
   }
 
-  function openInbox(tab) {
-    injectModals();
-    var msgs = getMessages();
-    msgs.forEach(function (m) { m.unread = false; });
-    writeJson(MSG_KEY, msgs);
-    updateMsgBadge();
-    renderInbox(tab || 'messages');
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('vcInboxModal')).show();
+  function injectFloatingChat() {
+    if (document.getElementById('vcChatFab')) return;
+    var wrap = document.createElement('div');
+    wrap.innerHTML =
+      '<button type="button" class="vc-chat-fab" id="vcChatFab" aria-label="Buka Live Chat CS">' +
+        '<span class="vc-online-dot"></span>' +
+        '<i class="bi bi-headset fs-5"></i>' +
+        '<span>Live Chat CS</span>' +
+      '</button>' +
+      '<div class="vc-chat-widget" id="vcChatWidget" aria-label="Live Chat CS">' +
+        '<div class="vc-chat-widget-head">' +
+          '<div class="d-flex align-items-center gap-2">' +
+            '<span class="vc-chat-widget-avatar"><i class="bi bi-headset"></i></span>' +
+            '<div>' +
+              '<div class="fw-bold small lh-sm">Live Chat CS</div>' +
+              '<div class="text-white-50" style="font-size:11px;"><span class="text-success">●</span> Online • Siap membantu</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="d-flex align-items-center gap-1">' +
+            '<button type="button" class="btn btn-sm btn-link text-white-50 p-1" id="vcChatReset" title="Reset Chat"><i class="bi bi-arrow-counterclockwise"></i></button>' +
+            '<button type="button" class="btn-close btn-close-white btn-sm" id="vcChatClose" aria-label="Tutup"></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="vc-chat-widget-body" id="vcChatBox"></div>' +
+        '<div class="vc-chat-widget-foot">' +
+          '<div class="d-flex flex-wrap gap-1 mb-2">' +
+            '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Laptop di bawah 20 juta">Laptop &lt; 20jt</button>' +
+            '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Rakit PC gaming">Rakit PC</button>' +
+            '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Lacak paket saya">Lacak paket</button>' +
+            '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Ada kode voucher?">Voucher</button>' +
+          '</div>' +
+          '<form class="input-group input-group-sm" id="vcChatForm">' +
+            '<input class="form-control" id="vcChatInput" placeholder="Tanya produk, rakit PC, atau resi..." autocomplete="off" required>' +
+            '<button class="btn btn-primary" type="submit" aria-label="Kirim"><i class="bi bi-send-fill"></i></button>' +
+          '</form>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+
+    var fab = document.getElementById('vcChatFab');
+    var widget = document.getElementById('vcChatWidget');
+    fab.addEventListener('click', function () {
+      widget.classList.toggle('open');
+      if (widget.classList.contains('open')) {
+        renderFloatingChat(false);
+        var inp = document.getElementById('vcChatInput');
+        if (inp) inp.focus();
+      }
+    });
+    document.getElementById('vcChatClose').addEventListener('click', function () { widget.classList.remove('open'); });
+    document.getElementById('vcChatReset').addEventListener('click', function () {
+      try { localStorage.removeItem(CHAT_KEY); } catch (e) {}
+      renderFloatingChat(false);
+    });
+    document.getElementById('vcChatForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var inp = document.getElementById('vcChatInput');
+      var txt = inp.value.trim();
+      inp.value = '';
+      sendChat(txt);
+    });
+    widget.querySelectorAll('[data-quick-chat]').forEach(function (b) {
+      b.addEventListener('click', function () { sendChat(b.getAttribute('data-quick-chat')); });
+    });
   }
 
-  function renderInbox(activeTab, isTyping) {
-    var body = document.getElementById('vcInboxBody');
-    if (!body) return;
-    var msgs = getMessages();
+  function openFloatingChat() {
+    injectFloatingChat();
+    var widget = document.getElementById('vcChatWidget');
+    widget.classList.add('open');
+    renderFloatingChat(false);
+    var inp = document.getElementById('vcChatInput');
+    if (inp) inp.focus();
+  }
+
+  function renderFloatingChat(isTyping) {
+    var box = document.getElementById('vcChatBox');
+    if (!box) return;
     var chat = getChat();
-
-    var msgHtml = msgs.length ? msgs.map(function (m) {
-      var ico = m.type === 'order' ? 'bi-truck text-danger' : (m.type === 'contact' ? 'bi-envelope-check text-primary' : 'bi-gift text-success');
-      return '<div class="border rounded-3 p-3 mb-2 bg-white">' +
-        '<div class="d-flex justify-content-between align-items-start gap-2">' +
-          '<div class="fw-bold small"><i class="bi ' + ico + ' me-2"></i>' + esc(m.title) + '</div>' +
-          '<small class="text-secondary flex-shrink-0" style="font-size:11px;">' + esc(m.time) + '</small>' +
-        '</div>' +
-        '<p class="small text-secondary mb-0 mt-1">' + esc(m.body) + '</p>' +
-        (m.orderId ? '<button class="btn btn-sm btn-link text-danger p-0 mt-1 small fw-semibold" data-open-track="' + m.orderId + '">Lacak Paket ' + m.orderId + ' &rarr;</button>' : '') +
-      '</div>';
-    }).join('') : '<div class="text-center py-4 text-secondary small">Belum ada pesan masuk.</div>';
-
-    var chatHtml = chat.map(function (c) {
+    var b = baseUrl();
+    var html = chat.map(function (c) {
       var prodsHtml = (c.products && c.products.length) ? c.products.map(renderChatProductCard).join('') : '';
       var actHtml = '';
       if (c.action) {
         if (c.action.type === 'track') {
-          actHtml = '<button type="button" class="btn btn-sm btn-outline-danger mt-2" data-chat-track="' + esc(c.action.id || '') + '"><i class="bi bi-geo-alt-fill me-1"></i>' + esc(c.action.label) + '</button>';
+          var url = b + 'orders.html' + (c.action.id ? '?order=' + encodeURIComponent(c.action.id) : '');
+          actHtml = '<a href="' + url + '" class="btn btn-sm btn-outline-danger mt-2"><i class="bi bi-geo-alt-fill me-1"></i>' + esc(c.action.label) + '</a>';
         } else if (c.action.type === 'checkout') {
-          actHtml = '<button type="button" class="btn btn-sm btn-primary mt-2" data-chat-checkout><i class="bi bi-credit-card me-1"></i>' + esc(c.action.label) + '</button>';
+          actHtml = '<a href="' + b + 'checkout.html" class="btn btn-sm btn-primary mt-2"><i class="bi bi-credit-card me-1"></i>' + esc(c.action.label) + '</a>';
         }
       }
       return '<div class="vc-msg ' + c.from + '">' +
@@ -925,103 +993,43 @@
         '<small>' + esc(c.time) + '</small>' +
       '</div>';
     }).join('');
-
-    if (isTyping) {
-      chatHtml += '<div class="vc-msg bot vc-typing"><span></span><span></span><span></span></div>';
-    }
-
-    body.innerHTML =
-      '<div class="d-flex justify-content-between align-items-center mb-3 gap-2">' +
-        '<ul class="nav nav-pills gap-2 mb-0">' +
-          '<li class="nav-item"><button class="nav-link ' + (activeTab === 'messages' ? 'active bg-danger' : 'text-dark bg-light') + ' py-1 px-3 small fw-semibold" id="inTabMsg"><i class="bi bi-inbox me-1"></i>Kotak Pesan (' + msgs.length + ')</button></li>' +
-          '<li class="nav-item"><button class="nav-link ' + (activeTab === 'chat' ? 'active bg-danger' : 'text-dark bg-light') + ' py-1 px-3 small fw-semibold" id="inTabChat"><i class="bi bi-headset me-1"></i>Live Chat CS</button></li>' +
-        '</ul>' +
-        (activeTab === 'chat' ? '<button type="button" class="btn btn-sm btn-link text-secondary p-0 small" id="vcChatReset"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset Chat</button>' : '') +
-      '</div>' +
-      (activeTab === 'messages' ? msgHtml : (
-        '<div class="vc-chat-box mb-3" id="vcChatBox">' + chatHtml + '</div>' +
-        '<div class="d-flex flex-wrap gap-1 mb-2">' +
-          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Laptop di bawah 20 juta">Laptop &lt; 20jt</button>' +
-          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Rakit PC gaming">Rakit PC gaming</button>' +
-          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Lacak paket saya">Lacak paket</button>' +
-          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Ada kode voucher?">Kode voucher</button>' +
-          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Cek keranjang saya">Cek keranjang</button>' +
-        '</div>' +
-        '<form class="input-group" id="vcChatForm">' +
-          '<input class="form-control" id="vcChatInput" placeholder="Tanya produk, budget, rakit PC, atau lacak resi..." autocomplete="off" required>' +
-          '<button class="btn btn-primary" type="submit"><i class="bi bi-send-fill"></i></button>' +
-        '</form>'
-      ));
-
-    document.getElementById('inTabMsg').addEventListener('click', function () { renderInbox('messages'); });
-    document.getElementById('inTabChat').addEventListener('click', function () { renderInbox('chat'); });
-
-    var resetBtn = document.getElementById('vcChatReset');
-    if (resetBtn) resetBtn.addEventListener('click', function () {
-      try { localStorage.removeItem(CHAT_KEY); } catch (e) {}
-      renderInbox('chat');
-    });
-
-    body.querySelectorAll('[data-open-track],[data-chat-track]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var id = b.getAttribute('data-open-track') || b.getAttribute('data-chat-track') || null;
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('vcInboxModal')).hide();
-        openTracking(id);
-      });
-    });
-
-    body.querySelectorAll('[data-chat-checkout]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('vcInboxModal')).hide();
-        openCheckout();
-      });
-    });
-
-    var chatBox = document.getElementById('vcChatBox');
-    if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
-
-    function sendUserChat(txt) {
-      if (!txt) return;
-      var list = getChat();
-      list.push({ from: 'user', text: txt, time: nowStr() });
-      writeJson(CHAT_KEY, list);
-      renderInbox('chat', true);
-      setTimeout(function () {
-        var reply = botReply(txt);
-        var list2 = getChat();
-        list2.push({
-          from: 'bot',
-          text: reply.text,
-          products: reply.products || null,
-          action: reply.action || null,
-          time: nowStr()
-        });
-        writeJson(CHAT_KEY, list2);
-        renderInbox('chat', false);
-      }, 550);
-    }
-
-    var cf = document.getElementById('vcChatForm');
-    if (cf) cf.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var inp = document.getElementById('vcChatInput');
-      sendUserChat(inp.value.trim());
-    });
-    body.querySelectorAll('[data-quick-chat]').forEach(function (b) {
-      b.addEventListener('click', function () { sendUserChat(b.getAttribute('data-quick-chat')); });
-    });
+    if (isTyping) html += '<div class="vc-msg bot vc-typing"><span></span><span></span><span></span></div>';
+    box.innerHTML = html;
+    box.scrollTop = box.scrollHeight;
   }
 
-  /* ==================== 7. GLOBAL BINDINGS ==================== */
+  function sendChat(txt) {
+    if (!txt) return;
+    var list = getChat();
+    list.push({ from: 'user', text: txt, time: nowStr() });
+    writeJson(CHAT_KEY, list);
+    renderFloatingChat(true);
+    setTimeout(function () {
+      var reply = botReply(txt);
+      var list2 = getChat();
+      list2.push({
+        from: 'bot',
+        text: reply.text,
+        products: reply.products || null,
+        action: reply.action || null,
+        time: nowStr()
+      });
+      writeJson(CHAT_KEY, list2);
+      renderFloatingChat(false);
+    }, 550);
+  }
+
+  /* ==================== 7. GLOBAL API & INIT ==================== */
   window.VoltixShop = {
-    openCheckout: openCheckout,
-    openTracking: openTracking,
+    openCheckout: function () { window.location.href = baseUrl() + 'checkout.html'; },
+    openTracking: function (id) { window.location.href = baseUrl() + 'orders.html' + (id ? '?order=' + encodeURIComponent(id) : ''); },
     openInbox: openInbox,
+    openChat: openFloatingChat,
     addContactMessage: function (name, email, subject, message) {
       addMessage({
         type: 'contact',
         title: 'Pesan Terkirim: ' + (subject || 'Pertanyaan Umum'),
-        body: 'Dari ' + name + ' (' + email + '): "' + message + '" — CS kami akan membalas segera.'
+        body: 'Dari ' + name + ' (' + email + '): "' + message + '" — CS kami akan segera membalas.'
       });
     }
   };
@@ -1030,14 +1038,20 @@
     getOrders();
     getMessages();
     updateMsgBadge();
+    injectFloatingChat();
+    renderCheckoutPage();
+    renderOrdersPage();
 
     document.addEventListener('click', function (e) {
-      var track = e.target.closest('[data-open-track]');
-      if (track) { e.preventDefault(); openTracking(track.getAttribute('data-open-track') || null); return; }
-      var inbox = e.target.closest('[data-open-inbox]');
-      if (inbox) { e.preventDefault(); openInbox(inbox.getAttribute('data-open-inbox') || 'messages'); return; }
-      var co = e.target.closest('[data-open-checkout]');
-      if (co) { e.preventDefault(); openCheckout(); return; }
+      var chatBtn = e.target.closest('[data-open-chat]');
+      if (chatBtn) { e.preventDefault(); openFloatingChat(); return; }
+      var inboxBtn = e.target.closest('[data-open-inbox]');
+      if (inboxBtn) {
+        e.preventDefault();
+        if (inboxBtn.getAttribute('data-open-inbox') === 'chat') openFloatingChat();
+        else openInbox();
+        return;
+      }
     });
   });
 })();
