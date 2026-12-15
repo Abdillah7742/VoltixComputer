@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+<defs>
+<linearGradient id="hg" x1="0%" y1="0%" x2="100%" y2="100%">
+<stop offset="0%" stop-color="#DC2626"/>
+<stop offset="100%" stop-color="#991B1B"/>
+</linearGradient>
+</defs>
+<rect width="800" height="600" fill="url(#hg)"/>
+<rect x="200" y="150" width="400" height="270" rx="12" fill="#0F172A" opacity="0.95"/>
+<rect x="215" y="165" width="370" height="240" rx="2" fill="#1F2937"/>
+<rect x="230" y="180" width="340" height="210" rx="2" fill="#0F172A"/>
+<text x="400" y="295" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="900" fill="#DC2626" text-anchor="middle">VoltixComputer</text>
+<text x="400" y="330" font-family="Inter, Arial, sans-serif" font-size="14" fill="#9CA3AF" text-anchor="middle">GAMING LAPTOP</text>
+<polygon points="170,420 630,420 670,470 130,470" fill="#1F2937" opacity="0.95"/>
+<rect x="380" y="420" width="40" height="6" rx="3" fill="#0F172A"/>
+<circle cx="100" cy="100" r="60" fill="#FFFFFF" opacity="0.05"/>
+<circle cx="700" cy="500" r="80" fill="#FFFFFF" opacity="0.05"/>
+</svg>

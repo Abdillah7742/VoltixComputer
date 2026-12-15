@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+<rect width="600" height="600" fill="#F8FAFC"/>
+
+<ellipse cx="300" cy="280" rx="100" ry="140" fill="#1F2937"/>
+<ellipse cx="300" cy="280" rx="85" ry="125" fill="#0F172A"/>
+<rect x="290" y="200" width="20" height="80" rx="10" fill="#0EA5E9"/>
+<circle cx="300" cy="320" r="18" fill="#374151"/>
+<circle cx="300" cy="320" r="10" fill="#0EA5E9"/>
+<rect x="250" y="380" width="100" height="3" fill="#4B5563"/>
+<rect x="270" y="385" width="60" height="3" fill="#4B5563"/>
+
+<rect x="0" y="540" width="600" height="60" fill="#FFFFFF"/>
+<text x="300" y="568" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#171717" text-anchor="middle">Logitech G502 X Plus</text>
+<text x="300" y="588" font-family="Inter, Arial, sans-serif" font-size="11" fill="#6B7280" text-anchor="middle">PC Accessories</text>
+
+</svg>

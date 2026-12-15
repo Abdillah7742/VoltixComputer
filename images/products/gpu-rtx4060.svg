@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+<rect width="600" height="600" fill="#F8FAFC"/>
+
+<rect x="100" y="240" width="400" height="130" rx="8" fill="#1F2937"/>
+<rect x="115" y="255" width="370" height="100" rx="4" fill="#0F172A"/>
+<circle cx="180" cy="305" r="32" fill="#10B981" opacity="0.3"/>
+<circle cx="180" cy="305" r="22" fill="#10B981"/>
+<circle cx="180" cy="305" r="14" fill="#1F2937"/>
+<circle cx="420" cy="305" r="32" fill="#10B981" opacity="0.3"/>
+<circle cx="420" cy="305" r="22" fill="#10B981"/>
+<circle cx="420" cy="305" r="14" fill="#1F2937"/>
+<text x="300" y="312" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="800" fill="#FFFFFF" text-anchor="middle">RTX</text>
+<rect x="100" y="220" width="400" height="20" rx="4" fill="#374151"/>
+<rect x="120" y="375" width="360" height="8" rx="4" fill="#4B5563"/>
+
+<rect x="0" y="540" width="600" height="60" fill="#FFFFFF"/>
+<text x="300" y="568" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#171717" text-anchor="middle">NVIDIA RTX 4060</text>
+<text x="300" y="588" font-family="Inter, Arial, sans-serif" font-size="11" fill="#6B7280" text-anchor="middle">Graphics Card</text>
+
+</svg>
