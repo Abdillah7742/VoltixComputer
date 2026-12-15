@@ -66,16 +66,44 @@
       warning: 'bi-exclamation-triangle-fill',
       info: 'bi-bell-fill'
     };
-    var dur = opts.duration || 3600;
+    var dur = opts.duration || 3200;
+    var MAX_TOASTS = 2;
     var stack = ensureToastStack();
+    var titleText = opts.title || 'Notifikasi';
+    var msgText = opts.message || '';
+    var key = type + '|' + titleText + '|' + msgText;
+
+    // Anti-spam 1: deduplicate identical active popup (reset timer & bump counter)
+    var existing = stack.querySelector('.vc-rich-toast[data-key="' + key.replace(/"/g, '\\"') + '"]:not(.closing)');
+    if (existing) {
+      var hits = (parseInt(existing.getAttribute('data-hits') || '1', 10) || 1) + 1;
+      existing.setAttribute('data-hits', String(hits));
+      var badge = existing.querySelector('.vc-toast-hits');
+      if (badge) { badge.textContent = '×' + hits; badge.classList.remove('d-none'); }
+      var bar = existing.querySelector('.vc-rich-toast-bar');
+      if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; }
+      if (existing._closeTimer) clearTimeout(existing._closeTimer);
+      existing._closeTimer = setTimeout(existing._closeFn, dur);
+      return;
+    }
+
+    // Anti-spam 2: limit max visible popups so they never stack infinitely
+    var activeToasts = Array.from(stack.querySelectorAll('.vc-rich-toast:not(.closing)'));
+    while (activeToasts.length >= MAX_TOASTS) {
+      var oldest = activeToasts.shift();
+      if (oldest && typeof oldest._closeFn === 'function') oldest._closeFn();
+    }
+
     var el = document.createElement('div');
     el.className = 'vc-rich-toast type-' + type;
+    el.setAttribute('data-key', key);
+    el.setAttribute('data-hits', '1');
     el.style.setProperty('--dur', (dur / 1000) + 's');
     el.innerHTML =
       '<div class="vc-rich-toast-ico"><i class="bi ' + (icons[type] || icons.info) + '"></i></div>' +
       '<div class="vc-rich-toast-body">' +
-        '<div class="vc-rich-toast-title">' + esc(opts.title || 'Notifikasi') + '</div>' +
-        '<div class="vc-rich-toast-msg">' + esc(opts.message || '') + '</div>' +
+        '<div class="vc-rich-toast-title d-flex align-items-center gap-1"><span>' + esc(titleText) + '</span><span class="badge rounded-pill bg-secondary-subtle text-secondary vc-toast-hits d-none" style="font-size:10px;">×1</span></div>' +
+        '<div class="vc-rich-toast-msg">' + esc(msgText) + '</div>' +
         (opts.actionLabel ? '<button type="button" class="btn btn-sm btn-outline-danger mt-2 py-0 px-2 vc-toast-act" style="font-size:11.5px;">' + esc(opts.actionLabel) + '</button>' : '') +
       '</div>' +
       '<button type="button" class="btn-close btn-close-sm ms-1" style="font-size:10px;" aria-label="Tutup"></button>' +
@@ -85,14 +113,18 @@
     requestAnimationFrame(function () { el.classList.add('show'); });
 
     function close() {
+      if (el.classList.contains('closing')) return;
+      el.classList.add('closing');
+      if (el._closeTimer) clearTimeout(el._closeTimer);
       el.classList.remove('show');
-      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 350);
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 300);
     }
-    var timer = setTimeout(close, dur);
-    el.querySelector('.btn-close').addEventListener('click', function () { clearTimeout(timer); close(); });
+    el._closeFn = close;
+    el._closeTimer = setTimeout(close, dur);
+    el.querySelector('.btn-close').addEventListener('click', close);
     var act = el.querySelector('.vc-toast-act');
     if (act && typeof opts.onAction === 'function') {
-      act.addEventListener('click', function () { clearTimeout(timer); close(); opts.onAction(); });
+      act.addEventListener('click', function () { close(); opts.onAction(); });
     }
   }
 
