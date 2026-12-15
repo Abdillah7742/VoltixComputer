@@ -477,3 +477,25 @@ img { max-width: 100%; }
   animation: vc-pop .45s var(--vc-ease);
 }
 @keyframes vc-pop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* Chatbot typing indicator & mini product cards inside Live Chat CS */
+.vc-typing { display: inline-flex; align-items: center; gap: 4px; padding: 10px 14px; }
+.vc-typing span { width: 6px; height: 6px; border-radius: 50%; background: #94A3B8; animation: vc-bounce 1.2s infinite ease-in-out; }
+.vc-typing span:nth-child(2) { animation-delay: .15s; }
+.vc-typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes vc-bounce { 0%, 80%, 100% { transform: scale(.7); opacity: .5; } 40% { transform: scale(1.1); opacity: 1; } }
+
+.vc-chat-prod {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #F8FAFC;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  padding: 8px;
+  margin-top: 8px;
+}
+.vc-chat-prod img { width: 46px; height: 46px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
+.vc-chat-prod-info { flex: 1; min-width: 0; }
+.vc-chat-prod-name { font-weight: 700; font-size: 12px; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vc-chat-prod-price { font-weight: 700; font-size: 12px; color: var(--vc-primary); }

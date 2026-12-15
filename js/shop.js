@@ -652,32 +652,201 @@
     });
   }
 
-  /* ==================== 6. INBOX & LIVE CHAT CS ==================== */
+  /* ==================== 6. INBOX & LIVE CHAT CS (SMART CHATBOT) ==================== */
   function getChat() {
     var c = readJson(CHAT_KEY, null);
-    if (!c) {
-      c = [{ from: 'bot', text: 'Halo! Selamat datang di VoltixComputer. Ada yang bisa kami bantu soal produk, voucher, atau status pesanan Anda?', time: 'Online' }];
+    if (!c || !c.length) {
+      c = [{
+        from: 'bot',
+        text: 'Halo! Saya Asisten CS VoltixComputer 👋\nSaya bisa bantu:\n• Cari produk & cek spek (misal: "laptop di bawah 15 juta", "spek RTX 4060")\n• Rekomendasi rakit PC sesuai budget\n• Lacak posisi paket & cek keranjang\n• Info promo voucher, ongkir & garansi\n\nAda yang bisa saya bantu hari ini?',
+        time: 'Online'
+      }];
       writeJson(CHAT_KEY, c);
     }
     return c;
   }
 
+  function parseBudget(q) {
+    var mJt = q.match(/(\d+(?:[.,]\d+)?)\s*(?:juta|jt)/i);
+    if (mJt) return Math.round(parseFloat(mJt[1].replace(',', '.')) * 1000000);
+    var mRb = q.match(/(\d+(?:[.,]\d+)?)\s*(?:ribu|rb|k)\b/i);
+    if (mRb) return Math.round(parseFloat(mRb[1].replace(',', '.')) * 1000);
+    return null;
+  }
+
+  function detectCategory(q) {
+    var map = [
+      { id: 'laptop', kw: ['laptop', 'notebook', 'rog', 'legion', 'nitro', 'vivobook'] },
+      { id: 'processor', kw: ['processor', 'prosesor', 'cpu', 'intel', 'ryzen', 'core i5', 'core i7'] },
+      { id: 'graphics-card', kw: ['gpu', 'vga', 'graphics', 'grafis', 'rtx', 'radeon', 'rx 7'] },
+      { id: 'motherboard', kw: ['motherboard', 'mobo', 'mainboard', 'b650', 'b760', 'b550'] },
+      { id: 'ram', kw: ['ram', 'ddr5', 'ddr4', 'memori', 'memory', 'vengeance', 'fury'] },
+      { id: 'storage', kw: ['ssd', 'nvme', 'storage', 'penyimpanan', 'samsung 990', 'sn850', 'kingston nv2'] },
+      { id: 'power-supply', kw: ['psu', 'power supply', 'rm850', '850w'] },
+      { id: 'accessories', kw: ['mouse', 'keyboard', 'headset', 'aksesoris', 'aksesori', 'logitech', 'keychron', 'hyperx'] },
+      { id: 'monitor', kw: ['monitor', 'layar', 'ultragear', '165hz'] },
+      { id: 'networking', kw: ['router', 'wifi', 'networking', 'jaringan', 'ax82u'] }
+    ];
+    for (var i = 0; i < map.length; i++) {
+      for (var j = 0; j < map[i].kw.length; j++) {
+        if (q.indexOf(map[i].kw[j]) > -1) return map[i].id;
+      }
+    }
+    return null;
+  }
+
   function botReply(text) {
-    var q = text.toLowerCase();
-    if (q.indexOf('voucher') > -1 || q.indexOf('diskon') > -1 || q.indexOf('promo') > -1) {
-      return 'Promo aktif hari ini: pakai kode VOLTIX10 (diskon 10% hingga Rp 500.000) atau HEMAT50 (potongan Rp 50.000) saat checkout!';
+    var q = text.toLowerCase().trim();
+    var allProds = (window.RC && RC.data && RC.data.products) ? RC.data.products : [];
+    var budget = parseBudget(q);
+
+    // 1. Order / Resi Lookup
+    var orderMatch = text.match(/(VC-\d{4}-\d{4}|(?:JNE|JT|SCP|INS)\d+ID)/i);
+    if (orderMatch || /lacak|paket|pesanan|resi|dimana|sampai mana|status order/.test(q)) {
+      var orders = getOrders();
+      var target = orderMatch
+        ? orders.find(function (o) { return o.id.toUpperCase() === orderMatch[1].toUpperCase() || o.resi.toUpperCase() === orderMatch[1].toUpperCase(); })
+        : orders[0];
+      if (!target) {
+        return { text: 'Maaf, nomor pesanan/resi "' + orderMatch[1] + '" tidak ditemukan. Anda bisa melihat daftar pesanan di tombol di bawah ini.', action: { type: 'track', label: 'Buka Lacak Pesanan' } };
+      }
+      var st = TRACK_STAGES[target.stage] || TRACK_STAGES[0];
+      var lastHist = target.history[target.history.length - 1];
+      var pct = Math.round((target.stage / (TRACK_STAGES.length - 1)) * 100);
+      return {
+        text: '📦 Status Pesanan ' + target.id + ' (Resi: ' + target.resi + ')\n• Status: ' + st.title + ' (' + pct + '%)\n• Lokasi Terakhir: ' + (lastHist ? lastHist.loc : st.loc) + '\n• Kurir: ' + target.courier.name + '\n\nKlik tombol di bawah untuk melihat peta rute & simulasi perpindahan paket!',
+        action: { type: 'track', id: target.id, label: 'Lacak ' + target.id }
+      };
     }
-    if (q.indexOf('lacak') > -1 || q.indexOf('paket') > -1 || q.indexOf('pesanan') > -1 || q.indexOf('resi') > -1) {
-      var latest = getOrders()[0];
-      return 'Pesanan terbaru Anda (' + latest.id + ', Resi ' + latest.resi + ') berstatus "' + TRACK_STAGES[latest.stage].title + '". Klik menu "Lacak Pesanan" untuk melihat peta rutenya!';
+
+    // 2. Cart & Checkout
+    if (/keranjang|cart|checkout|bayar sekarang|belanjaan/.test(q)) {
+      var items = getCartItems();
+      if (!items.length) {
+        return { text: 'Keranjang belanja Anda masih kosong. Mau saya rekomendasikan laptop atau komponen PC terbaik hari ini?' };
+      }
+      var sub = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+      var summary = items.map(function (i) { return '• ' + i.name + ' (x' + i.qty + ') — ' + RC.formatRupiah(i.price * i.qty); }).join('\n');
+      return {
+        text: '🛒 Isi Keranjang Anda (' + items.length + ' produk):\n' + summary + '\n\nSubtotal: ' + RC.formatRupiah(sub) + (sub >= 500000 ? ' (Gratis Ongkir! 🎉)' : '') + '\nPakai voucher VOLTIX10 untuk diskon 10% saat checkout!',
+        action: { type: 'checkout', label: 'Lanjut Checkout Sekarang' }
+      };
     }
-    if (q.indexOf('garansi') > -1 || q.indexOf('retur') > -1) {
-      return 'Semua produk VoltixComputer 100% original bergaransi resmi 12 bulan & garansi tukar baru 7 hari jika ada cacat pabrik.';
+
+    // 3. Rakit PC Recommendation
+    if (/rakit|build pc|pc gaming|komputer rakitan/.test(q)) {
+      var picks = ['p005', 'p009', 'p014', 'p017', 'p019', 'p025'];
+      var label = 'Mid-Range Gaming (1080p–1440p Ultra)';
+      if (budget && budget >= 20000000) {
+        picks = ['p008', 'p010', 'p013', 'p016', 'p018', 'p025'];
+        label = 'High-End Gaming & Kreator (2K/4K Ultra)';
+      }
+      var buildProds = picks.map(function (id) { return RC.getProductById(id); }).filter(Boolean);
+      var buildTotal = buildProds.reduce(function (s, p) { return s + RC.getCurrentPrice(p); }, 0);
+      var lines = buildProds.map(function (p) { return '• ' + p.categoryName + ': ' + p.name + ' (' + RC.formatRupiah(RC.getCurrentPrice(p)) + ')'; }).join('\n');
+      return {
+        text: '🖥️ Rekomendasi Rakit PC — ' + label + ':\n' + lines + '\n\nEstimasi Total: ' + RC.formatRupiah(buildTotal) + '\nAnda bisa klik "+ Beli" pada komponen di bawah ini:',
+        products: buildProds.slice(0, 3).map(function (p) { return p.id; })
+      };
     }
-    if (q.indexOf('laptop') > -1 || q.indexOf('gaming') > -1 || q.indexOf('rekomendasi') > -1) {
-      return 'Untuk gaming terbaik kami rekomendasikan ASUS ROG Strix G16 (RTX 4070) atau Lenovo Legion 5 (RTX 4060). Cek di menu Products ya!';
+
+    // 4. Specific Product Spec Lookup
+    if (/spek|spesifikasi|detail|spec/.test(q)) {
+      var specMatch = allProds.find(function (p) {
+        var words = p.name.toLowerCase().split(/\s+/);
+        var hits = words.filter(function (w) { return w.length > 2 && q.indexOf(w) > -1; }).length;
+        return hits >= 2 || q.indexOf(p.name.toLowerCase()) > -1;
+      });
+      if (specMatch) {
+        var specLines = Object.keys(specMatch.specs).map(function (k) { return '• ' + k + ': ' + specMatch.specs[k]; }).join('\n');
+        return {
+          text: '📋 Spesifikasi ' + specMatch.name + ':\n' + specLines + '\n\nHarga: ' + RC.formatRupiah(RC.getCurrentPrice(specMatch)) + ' (Stok Tersedia)',
+          products: [specMatch.id]
+        };
+      }
     }
-    return 'Terima kasih atas pesan Anda! Tim CS VoltixComputer sudah mencatat pertanyaan Anda. Anda juga bisa klik "Lacak Pesanan" atau coba kode voucher VOLTIX10 saat checkout.';
+
+    // 5. Voucher / Promo / Diskon
+    if (/voucher|diskon|promo|kupon|potongan|deals|flash/.test(q)) {
+      var deals = allProds.filter(function (p) { return !!p.discountPrice; }).slice(0, 3);
+      return {
+        text: '🔥 Promo Aktif VoltixComputer:\n• Kode VOLTIX10 → Diskon 10% (maks. Rp 500.000)\n• Kode HEMAT50 → Potongan langsung Rp 50.000\n• Gratis Ongkir untuk belanja ≥ Rp 500.000!\n\nIni beberapa produk yang sedang diskon besar:',
+        products: deals.map(function (p) { return p.id; })
+      };
+    }
+
+    // 6. Payment / Ongkir / Garansi / Toko
+    if (/pembayaran|bayar|qris|cod|transfer|va|ewallet|gopay|ovo/.test(q)) {
+      return { text: '💳 Metode Pembayaran yang tersedia:\n• QRIS (semua e-wallet & m-banking)\n• Virtual Account (BCA & Mandiri)\n• E-Wallet (GoPay, OVO, DANA)\n• COD (Bayar di Tempat)\n\nSemua bisa dicoba langsung di mode Simulasi Checkout!' };
+    }
+    if (/ongkir|kirim|ekspedisi|kurir|jne|j&t|sicepat|instant/.test(q)) {
+      return { text: '🚚 Info Pengiriman:\n• GRATIS ONGKIR untuk belanja ≥ Rp 500.000 (JNE Reguler & J&T Express)\n• Tersedia SiCepat BEST (1–2 hari) & Instant Courier (tiba hari ini)\n• Pengiriman dari Jakarta Pusat ke seluruh Indonesia dengan bubble wrap tebal.' };
+    }
+    if (/garansi|retur|rusak|original|ori|asli/.test(q)) {
+      return { text: '🛡️ Garansi & Keaslian:\n• 100% produk original resmi distributor authorized\n• Garansi resmi 12 bulan (hingga 5–7 tahun untuk SSD & PSU tertentu)\n• Tukar baru dalam 7 hari jika ada kerusakan pabrik.' };
+    }
+    if (/alamat|lokasi|toko|jam buka|kontak|wa|whatsapp/.test(q)) {
+      return { text: '📍 Toko VoltixComputer:\n• Alamat: Jl. Mangga Dua No. 88, Jakarta Pusat\n• Jam Buka: Senin–Minggu, 09.00–21.00 WIB\n• WhatsApp: +62 812-3456-7890\n• Email: halo@voltixcomputer.id' };
+    }
+
+    // 7. Smart Catalog Search (by category, brand, keyword, or budget)
+    var catId = detectCategory(q);
+    var stop = ['cari', 'mau', 'beli', 'harga', 'rekomendasi', 'yang', 'untuk', 'dibawah', 'bawah', 'maksimal', 'budget', 'juta', 'ribu', 'murah', 'terbaik', 'bagus', 'gaming', 'ada', 'dong', 'kak', 'min', 'tolong', 'produk', 'di'];
+    var tokens = q.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 2 && stop.indexOf(w) === -1 && !/^\d+$/.test(w); });
+
+    var matched = allProds.filter(function (p) {
+      if (catId && p.category !== catId) return false;
+      if (budget && RC.getCurrentPrice(p) > budget) return false;
+      if (!catId && tokens.length) {
+        var hay = (p.name + ' ' + p.categoryName + ' ' + p.description).toLowerCase();
+        return tokens.some(function (t) { return hay.indexOf(t) > -1; });
+      }
+      return true;
+    });
+
+    if (catId || budget || (tokens.length && matched.length > 0 && matched.length < allProds.length)) {
+      if (q.indexOf('murah') > -1) matched.sort(function (a, b) { return RC.getCurrentPrice(a) - RC.getCurrentPrice(b); });
+      else matched.sort(function (a, b) { return (b.badge === 'Best Seller' ? 1 : 0) - (a.badge === 'Best Seller' ? 1 : 0); });
+
+      if (matched.length) {
+        var top = matched.slice(0, 3);
+        var titleMsg = 'Saya menemukan ' + matched.length + ' produk yang cocok' + (budget ? ' (budget ≤ ' + RC.formatRupiah(budget) + ')' : '') + '. Ini pilihan terbaiknya:';
+        return { text: titleMsg, products: top.map(function (p) { return p.id; }) };
+      }
+      if (budget) {
+        return { text: 'Belum ada produk di kategori tersebut di bawah ' + RC.formatRupiah(budget) + '. Coba naikkan sedikit budget-nya atau lihat semua katalog di menu Products ya!' };
+      }
+    }
+
+    // 8. Greetings / Thanks
+    if (/^(halo|hai|hi|hello|pagi|siang|sore|malam|permisi|assalamualaikum)/.test(q)) {
+      return { text: 'Halo kak! 😊 Ada yang bisa saya bantu? Anda bisa tanya rekomendasi produk (misal: "laptop di bawah 20 juta"), "rakit pc", "kode voucher", atau "lacak paket".' };
+    }
+    if (/terima kasih|makasih|thanks|thx|mantap|oke|ok\b/.test(q)) {
+      return { text: 'Sama-sama kak! 🙌 Senang bisa membantu. Kalau butuh rekomendasi produk lain atau mau cek status paket, langsung chat lagi ya!' };
+    }
+
+    // 9. Helpful fallback with best sellers
+    return {
+      text: 'Saya belum menangkap maksud spesifiknya, tapi saya bisa bantu banyak hal! Coba ketik misalnya:\n• "Laptop di bawah 20 juta"\n• "Rakit PC gaming"\n• "Spek ASUS ROG Strix"\n• "Lacak paket saya" atau "Kode voucher"'
+    };
+  }
+
+  function renderChatProductCard(pid) {
+    var p = window.RC ? RC.getProductById(pid) : null;
+    if (!p) return '';
+    var base = window.VOLTIX_BASE || '';
+    return '<div class="vc-chat-prod">' +
+      '<img src="' + RC.imageUrl(p.images[0]) + '" alt="' + esc(p.name) + '" onerror="this.onerror=null;this.src=\'' + base + 'images/products/' + p.images[0] + '.svg\'">' +
+      '<div class="vc-chat-prod-info">' +
+        '<div class="vc-chat-prod-name">' + esc(p.name) + '</div>' +
+        '<div class="vc-chat-prod-price">' + RC.formatRupiah(RC.getCurrentPrice(p)) + '</div>' +
+      '</div>' +
+      '<div class="d-flex gap-1 flex-shrink-0">' +
+        '<a href="' + base + 'product/' + p.id + '.html" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:11px;">Detail</a>' +
+        '<button type="button" class="btn btn-primary btn-sm py-0 px-2" style="font-size:11px;" data-add-to-cart="' + p.id + '">+ Beli</button>' +
+      '</div>' +
+    '</div>';
   }
 
   function openInbox(tab) {
@@ -690,7 +859,7 @@
     bootstrap.Modal.getOrCreateInstance(document.getElementById('vcInboxModal')).show();
   }
 
-  function renderInbox(activeTab) {
+  function renderInbox(activeTab, isTyping) {
     var body = document.getElementById('vcInboxBody');
     if (!body) return;
     var msgs = getMessages();
@@ -709,24 +878,45 @@
     }).join('') : '<div class="text-center py-4 text-secondary small">Belum ada pesan masuk.</div>';
 
     var chatHtml = chat.map(function (c) {
-      return '<div class="vc-msg ' + c.from + '">' + esc(c.text) + '<small>' + esc(c.time) + '</small></div>';
+      var prodsHtml = (c.products && c.products.length) ? c.products.map(renderChatProductCard).join('') : '';
+      var actHtml = '';
+      if (c.action) {
+        if (c.action.type === 'track') {
+          actHtml = '<button type="button" class="btn btn-sm btn-outline-danger mt-2" data-chat-track="' + esc(c.action.id || '') + '"><i class="bi bi-geo-alt-fill me-1"></i>' + esc(c.action.label) + '</button>';
+        } else if (c.action.type === 'checkout') {
+          actHtml = '<button type="button" class="btn btn-sm btn-primary mt-2" data-chat-checkout><i class="bi bi-credit-card me-1"></i>' + esc(c.action.label) + '</button>';
+        }
+      }
+      return '<div class="vc-msg ' + c.from + '">' +
+        esc(c.text).replace(/\n/g, '<br>') +
+        prodsHtml + actHtml +
+        '<small>' + esc(c.time) + '</small>' +
+      '</div>';
     }).join('');
 
+    if (isTyping) {
+      chatHtml += '<div class="vc-msg bot vc-typing"><span></span><span></span><span></span></div>';
+    }
+
     body.innerHTML =
-      '<ul class="nav nav-pills mb-3 gap-2">' +
-        '<li class="nav-item"><button class="nav-link ' + (activeTab === 'messages' ? 'active bg-danger' : 'text-dark bg-light') + ' py-1 px-3 small fw-semibold" id="inTabMsg"><i class="bi bi-inbox me-1"></i>Kotak Pesan (' + msgs.length + ')</button></li>' +
-        '<li class="nav-item"><button class="nav-link ' + (activeTab === 'chat' ? 'active bg-danger' : 'text-dark bg-light') + ' py-1 px-3 small fw-semibold" id="inTabChat"><i class="bi bi-headset me-1"></i>Live Chat CS</button></li>' +
-      '</ul>' +
+      '<div class="d-flex justify-content-between align-items-center mb-3 gap-2">' +
+        '<ul class="nav nav-pills gap-2 mb-0">' +
+          '<li class="nav-item"><button class="nav-link ' + (activeTab === 'messages' ? 'active bg-danger' : 'text-dark bg-light') + ' py-1 px-3 small fw-semibold" id="inTabMsg"><i class="bi bi-inbox me-1"></i>Kotak Pesan (' + msgs.length + ')</button></li>' +
+          '<li class="nav-item"><button class="nav-link ' + (activeTab === 'chat' ? 'active bg-danger' : 'text-dark bg-light') + ' py-1 px-3 small fw-semibold" id="inTabChat"><i class="bi bi-headset me-1"></i>Live Chat CS</button></li>' +
+        '</ul>' +
+        (activeTab === 'chat' ? '<button type="button" class="btn btn-sm btn-link text-secondary p-0 small" id="vcChatReset"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset Chat</button>' : '') +
+      '</div>' +
       (activeTab === 'messages' ? msgHtml : (
         '<div class="vc-chat-box mb-3" id="vcChatBox">' + chatHtml + '</div>' +
         '<div class="d-flex flex-wrap gap-1 mb-2">' +
-          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Ada kode voucher?">Ada kode voucher?</button>' +
-          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Cek status pesanan saya">Cek status pesanan</button>' +
-          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Info garansi produk">Info garansi</button>' +
-          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Rekomendasi laptop gaming">Rekomendasi laptop</button>' +
+          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Laptop di bawah 20 juta">Laptop &lt; 20jt</button>' +
+          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Rakit PC gaming">Rakit PC gaming</button>' +
+          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Lacak paket saya">Lacak paket</button>' +
+          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Ada kode voucher?">Kode voucher</button>' +
+          '<button type="button" class="badge border bg-light text-dark" data-quick-chat="Cek keranjang saya">Cek keranjang</button>' +
         '</div>' +
         '<form class="input-group" id="vcChatForm">' +
-          '<input class="form-control" id="vcChatInput" placeholder="Ketik pesan ke CS VoltixComputer..." required>' +
+          '<input class="form-control" id="vcChatInput" placeholder="Tanya produk, budget, rakit PC, atau lacak resi..." autocomplete="off" required>' +
           '<button class="btn btn-primary" type="submit"><i class="bi bi-send-fill"></i></button>' +
         '</form>'
       ));
@@ -734,10 +924,24 @@
     document.getElementById('inTabMsg').addEventListener('click', function () { renderInbox('messages'); });
     document.getElementById('inTabChat').addEventListener('click', function () { renderInbox('chat'); });
 
-    body.querySelectorAll('[data-open-track]').forEach(function (b) {
+    var resetBtn = document.getElementById('vcChatReset');
+    if (resetBtn) resetBtn.addEventListener('click', function () {
+      try { localStorage.removeItem(CHAT_KEY); } catch (e) {}
+      renderInbox('chat');
+    });
+
+    body.querySelectorAll('[data-open-track],[data-chat-track]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-open-track') || b.getAttribute('data-chat-track') || null;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('vcInboxModal')).hide();
+        openTracking(id);
+      });
+    });
+
+    body.querySelectorAll('[data-chat-checkout]').forEach(function (b) {
       b.addEventListener('click', function () {
         bootstrap.Modal.getOrCreateInstance(document.getElementById('vcInboxModal')).hide();
-        openTracking(b.getAttribute('data-open-track'));
+        openCheckout();
       });
     });
 
@@ -749,13 +953,20 @@
       var list = getChat();
       list.push({ from: 'user', text: txt, time: nowStr() });
       writeJson(CHAT_KEY, list);
-      renderInbox('chat');
+      renderInbox('chat', true);
       setTimeout(function () {
+        var reply = botReply(txt);
         var list2 = getChat();
-        list2.push({ from: 'bot', text: botReply(txt), time: nowStr() });
+        list2.push({
+          from: 'bot',
+          text: reply.text,
+          products: reply.products || null,
+          action: reply.action || null,
+          time: nowStr()
+        });
         writeJson(CHAT_KEY, list2);
-        renderInbox('chat');
-      }, 450);
+        renderInbox('chat', false);
+      }, 550);
     }
 
     var cf = document.getElementById('vcChatForm');
